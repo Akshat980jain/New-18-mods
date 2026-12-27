@@ -172,6 +172,9 @@ export interface VoxelTextureLib {
   spruceRoof: THREE.CanvasTexture;
   oakLog: THREE.CanvasTexture;
   oakLeaves: THREE.CanvasTexture;
+  lanternBody: THREE.CanvasTexture;
+  poppyFlower: THREE.CanvasTexture;
+  dandelionFlower: THREE.CanvasTexture;
   windowGlow: THREE.CanvasTexture;
   parchment: THREE.CanvasTexture;
   altarCloth: THREE.CanvasTexture;
@@ -196,11 +199,11 @@ export function createVoxelTextures(): VoxelTextureLib {
 
   // 32x32 Faithful-style Lush Grass Top with organic blade clusters
   const grassTop = reg(makePixelTexture(32, (ctx) => {
-    paintShadedBlock(ctx, 0, 0, 32, 32, '#5C933B', 11, 6, 30, 6, 6);
-    for (let i = 0; i < 42; i++) {
+    paintShadedBlock(ctx, 0, 0, 32, 32, '#629E3E', 11, 5.5, 32, 5, 6);
+    for (let i = 0; i < 48; i++) {
       const gx = Math.floor(hash2D(i, 1, 17) * 30);
       const gy = Math.floor(hash2D(i, 2, 17) * 29);
-      ctx.fillStyle = hash2D(i, 3, 17) > 0.4 ? '#72B048' : '#437028';
+      ctx.fillStyle = hash2D(i, 3, 17) > 0.38 ? '#78BA4B' : '#4A7C2C';
       ctx.fillRect(gx, gy, 1, 2);
       ctx.fillRect(gx + 1, gy + 1, 1, 2);
     }
@@ -208,11 +211,11 @@ export function createVoxelTextures(): VoxelTextureLib {
 
   // 32x32 Rich Earth Dirt with layered smooth pebbles
   const dirt = reg(makePixelTexture(32, (ctx) => {
-    paintShadedBlock(ctx, 0, 0, 32, 32, '#785338', 22, 5.5, 32, 6, 6);
-    for (let i = 0; i < 18; i++) {
+    paintShadedBlock(ctx, 0, 0, 32, 32, '#825A3C', 22, 5.5, 34, 6, 6);
+    for (let i = 0; i < 20; i++) {
       const px = Math.floor(hash2D(i, 4, 29) * 29);
       const py = Math.floor(hash2D(i, 5, 29) * 29);
-      ctx.fillStyle = i % 2 === 0 ? '#5C3E28' : '#9E775A';
+      ctx.fillStyle = i % 2 === 0 ? '#63432B' : '#A47D5E';
       ctx.fillRect(px, py, 2, 1);
       ctx.fillRect(px, py + 1, 1, 1);
     }
@@ -220,14 +223,14 @@ export function createVoxelTextures(): VoxelTextureLib {
 
   // 32x32 Grass Side with sculpted organic overhanging turf & ambient shadow
   const grassSide = reg(makePixelTexture(32, (ctx) => {
-    paintShadedBlock(ctx, 0, 0, 32, 32, '#785338', 33, 5.5, 30, 4, 6);
+    paintShadedBlock(ctx, 0, 0, 32, 32, '#825A3C', 33, 5.5, 32, 4, 6);
     for (let x = 0; x < 32; x++) {
-      const drip = 6 + Math.round(fbm(x, 0, 4, 34) * 5 + Math.sin(x * 0.7) * 1.4);
-      ctx.fillStyle = 'rgba(20,12,6,0.34)';
+      const drip = 7 + Math.round(fbm(x, 0, 3.8, 34) * 5 + Math.sin(x * 0.72) * 1.5);
+      ctx.fillStyle = 'rgba(20,12,6,0.36)';
       ctx.fillRect(x, drip, 1, 2);
       for (let y = 0; y < drip; y++) {
         const d = y === 0 ? 18 : y === drip - 1 ? -24 : Math.round(fbm(x, y, 3.5, 35) * 18);
-        ctx.fillStyle = ramp('#5B923B', d);
+        ctx.fillStyle = ramp('#629E3E', d);
         ctx.fillRect(x, y, 1, 1);
       }
     }
@@ -322,6 +325,58 @@ export function createVoxelTextures(): VoxelTextureLib {
       ctx.fillStyle = i % 3 === 0 ? '#5CA640' : '#234717';
       ctx.fillRect(lx, ly, 2, 2);
     }
+  }));
+
+  // 16x16 Iron Frame Minecraft Lantern with golden glowing core
+  const lanternBody = reg(makePixelTexture(16, (ctx) => {
+    ctx.fillStyle = '#242731';
+    ctx.fillRect(0, 0, 16, 16);
+    // Corner iron bars
+    ctx.fillStyle = '#3B404F';
+    ctx.fillRect(1, 1, 2, 14);
+    ctx.fillRect(13, 1, 2, 14);
+    ctx.fillRect(0, 0, 16, 2);
+    ctx.fillRect(0, 14, 16, 2);
+    // Warm flickering ember glow
+    const g = ctx.createRadialGradient(8, 8, 1, 8, 8, 7);
+    g.addColorStop(0, '#FFFBEB');
+    g.addColorStop(0.5, '#FDE047');
+    g.addColorStop(1, '#EA8A1A');
+    ctx.fillStyle = g;
+    ctx.fillRect(3, 2, 10, 12);
+    // Cross-iron lattice bars
+    ctx.fillStyle = '#272A36';
+    ctx.fillRect(3, 6, 10, 1);
+    ctx.fillRect(7, 2, 2, 12);
+    ctx.fillStyle = '#FFFCE0';
+    ctx.fillRect(5, 4, 2, 2);
+    ctx.fillRect(9, 9, 2, 2);
+  }));
+
+  // 16x16 Faithful-style Poppy Blossom top/side texture (scarlet petals + dark seed eye)
+  const poppyFlower = reg(makePixelTexture(16, (ctx) => {
+    paintShadedBlock(ctx, 0, 0, 16, 16, '#DC2626', 211, 3.2, 24, 16, 4);
+    ctx.fillStyle = '#F87171';
+    ctx.fillRect(2, 2, 3, 2);
+    ctx.fillRect(11, 2, 3, 2);
+    ctx.fillRect(2, 12, 3, 2);
+    // Dark stamen eye center
+    ctx.fillStyle = '#1E1B18';
+    ctx.fillRect(6, 6, 4, 4);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(5, 6, 1, 4);
+    ctx.fillRect(10, 6, 1, 4);
+    ctx.fillStyle = '#FCA5A5';
+    ctx.fillRect(3, 4, 1, 1);
+  }));
+
+  const dandelionFlower = reg(makePixelTexture(16, (ctx) => {
+    paintShadedBlock(ctx, 0, 0, 16, 16, '#FACC15', 212, 3.2, 24, 14, 4);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(3, 3, 4, 4);
+    ctx.fillRect(9, 4, 3, 3);
+    ctx.fillStyle = '#CA8A04';
+    ctx.fillRect(6, 6, 4, 4);
   }));
 
   const windowGlow = reg(makePixelTexture(32, (ctx) => {
@@ -480,32 +535,34 @@ export function createVoxelTextures(): VoxelTextureLib {
       }
     }));
 
-  // 32x32 Ultra-Detailed Expressive Minecraft Villager Face (Faithful-style!)
+  // 32x32 Classic Expressive Minecraft Villager Face (Vanilla + Faithful proportions matching Image 2)
   const villagerFace = (opts: VillagerFaceOpts) =>
     reg(makePixelTexture(32, (ctx) => {
       const { skin, hair, browColor, eyeColor = '#16A34A', blush, hairLong, redBow, flowerCrown, isElder, seed = 144 } = opts;
       const hBase = isElder ? '#CBD5E1' : hair;
-      paintShadedBlock(ctx, 0, 0, 32, 32, skin, seed, 6, 14, 10, 4);
+      paintShadedBlock(ctx, 0, 0, 32, 32, skin, seed, 6, 12, 8, 4);
 
       // Soft forehead glow & chin ambient shadow
       const fGrad = ctx.createRadialGradient(16, 10, 2, 16, 10, 12);
-      fGrad.addColorStop(0, ramp(skin, 20, 0.35));
+      fGrad.addColorStop(0, ramp(skin, 18, 0.32));
       fGrad.addColorStop(1, ramp(skin, 0, 0));
       ctx.fillStyle = fGrad;
       ctx.fillRect(0, 0, 32, 22);
-      ctx.fillStyle = 'rgba(42,24,14,0.14)';
+      ctx.fillStyle = 'rgba(42,24,14,0.16)';
       ctx.fillRect(0, 29, 32, 3);
 
-      // Layered silky hair cap & curved bangs framing forehead
-      const hairH = 8;
-      for (let y = 0; y < hairH; y++) {
-        for (let x = 0; x < 32; x++) {
-          const parting = y >= 5 && ((x >= 8 && x <= 12) || (x >= 19 && x <= 23));
-          if (!parting) {
-            const strand = Math.sin((x + fbm(x, y, 4, seed + 2) * 2.5) * 0.85) * 10;
-            const sheen = y === 2 || y === 3 ? 14 : 0;
-            ctx.fillStyle = ramp(hBase, Math.round((strand + sheen + (y === hairH - 1 ? -14 : 0)) / 4) * 4);
-            ctx.fillRect(x, y, 1, 1);
+      // Hair cap only if character wears hair (female, babies, flower crown), classic bare brow for traditional adult male villagers unless tinted
+      if (hairLong || redBow || flowerCrown || isElder) {
+        const hairH = hairLong ? 7 : 6;
+        for (let y = 0; y < hairH; y++) {
+          for (let x = 0; x < 32; x++) {
+            const parting = y >= 4 && ((x >= 9 && x <= 12) || (x >= 19 && x <= 22));
+            if (!parting) {
+              const strand = Math.sin((x + fbm(x, y, 4, seed + 2) * 2.5) * 0.85) * 10;
+              const sheen = y === 2 ? 14 : 0;
+              ctx.fillStyle = ramp(hBase, Math.round((strand + sheen + (y === hairH - 1 ? -14 : 0)) / 4) * 4);
+              ctx.fillRect(x, y, 1, 1);
+            }
           }
         }
       }
@@ -518,57 +575,47 @@ export function createVoxelTextures(): VoxelTextureLib {
             ctx.fillRect(31 - x, y, 1, 1);
           }
         }
-        // Subtle pink braid tie ribbons
-        ctx.fillStyle = '#E87992';
-        ctx.fillRect(0, 23, 4, 2);
-        ctx.fillRect(28, 23, 4, 2);
       }
 
-      // Expressive sculpted brows
-      const brow = isElder ? '#D4DBE3' : (browColor ?? '#3E2618');
-      ctx.fillStyle = ramp(brow, 6);
-      ctx.fillRect(4, 12, 24, 2);
-      ctx.fillStyle = ramp(brow, -18);
-      ctx.fillRect(4, 14, 24, 1);
-      if (isElder) {
-        ctx.fillStyle = '#F1F5F9';
-        ctx.fillRect(3, 11, 7, 2);
-        ctx.fillRect(22, 11, 7, 2);
+      // Authentic Villager Brow / Unibrow (separated slender brows for females/babies, bold brow for adult male)
+      const brow = isElder ? '#E2E8F0' : (browColor ?? '#3A2216');
+      if (hairLong || blush) {
+        ctx.fillStyle = ramp(brow, -4);
+        ctx.fillRect(4, 12, 8, 2);
+        ctx.fillRect(20, 12, 8, 2);
+      } else {
+        ctx.fillStyle = ramp(brow, 4);
+        ctx.fillRect(4, 11, 24, 3);
+        ctx.fillStyle = ramp(brow, -16);
+        ctx.fillRect(4, 14, 24, 1);
       }
 
-      // High-detail layered eyes: curved dark lash + shaded sclera + gradient iris + bright glint
+      // Crisp Vanilla-Faithful Eyes: bright outer sclera + rich iris + dark upper lash + white glint
       const drawEye = (ex: number, ey: number, isLeft: boolean) => {
-        ctx.fillStyle = ramp(skin, -30);
-        ctx.fillRect(ex, ey - 1, 8, 1);
-        ctx.fillStyle = '#F8FAFC';
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(ex, ey, 8, 5);
-        ctx.fillStyle = '#CBD5E1';
+        ctx.fillStyle = '#E2E8F0';
         ctx.fillRect(ex, ey, 8, 1);
-        // Thick upper lash curve
-        ctx.fillStyle = '#24150E';
-        ctx.fillRect(ex, ey, 8, 2);
-        // Gradient iris (deep top → bright emerald/blue/amber bottom)
-        const ix = isLeft ? ex + 3 : ex + 1;
-        for (let dy = 0; dy < 4; dy++) {
-          ctx.fillStyle = lerpColor(ramp(eyeColor, -40), ramp(eyeColor, 38), dy / 3);
-          ctx.fillRect(ix, ey + 1 + dy, 4, 1);
+        if (hairLong || blush) {
+          ctx.fillStyle = '#24150E';
+          ctx.fillRect(ex, ey, 8, 1);
         }
-        // Dark pupil + bright white specular catchlight
+        const ix = isLeft ? ex + 3 : ex + 1;
+        for (let dy = 0; dy < 5; dy++) {
+          ctx.fillStyle = lerpColor(ramp(eyeColor, -34), ramp(eyeColor, 36), dy / 4);
+          ctx.fillRect(ix, ey + dy, 4, 1);
+        }
         ctx.fillStyle = '#0F1A14';
         ctx.fillRect(ix + 1, ey + 1, 2, 2);
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(ix, ey + 1, 2, 1);
-        ctx.fillRect(ix, ey + 2, 1, 1);
-        ctx.fillStyle = ramp(eyeColor, 76);
-        ctx.fillRect(ix + 2, ey + 4, 1, 1);
-        // Soft lower eyelid AO
-        ctx.fillStyle = ramp(skin, -22);
+        ctx.fillRect(ix, ey + 1, 1, 1);
+        ctx.fillStyle = ramp(skin, -18);
         ctx.fillRect(ex, ey + 5, 8, 1);
       };
       drawEye(4, 15, true);
       drawEye(20, 15, false);
 
-      // Soft radial rosy cheeks (matches attached baby girl & flower crown refs!)
+      // Soft radial rosy cheeks on female/baby characters
       if (blush) {
         for (const cx of [5.5, 26.5]) {
           const bGrad = ctx.createRadialGradient(cx, 23, 0.5, cx, 23, 4.2);
@@ -579,13 +626,10 @@ export function createVoxelTextures(): VoxelTextureLib {
         }
       }
 
-      // Soft gentle mouth
-      ctx.fillStyle = ramp(skin, -48);
-      ctx.fillRect(12, 26, 8, 1);
-      ctx.fillStyle = ramp(skin, -20, 0.55);
+      // Classic subtle villager mouth line under nose
+      ctx.fillStyle = ramp(skin, -42);
       ctx.fillRect(13, 27, 6, 1);
 
-      // Sculpted crimson hair bow on top right (matches attached baby girl PNG!)
       if (redBow) {
         ctx.fillStyle = '#7F1D1D'; ctx.fillRect(19, 1, 11, 7);
         ctx.fillStyle = '#DC2626'; ctx.fillRect(20, 2, 4, 5);
@@ -594,7 +638,6 @@ export function createVoxelTextures(): VoxelTextureLib {
         ctx.fillStyle = '#FCA5A5'; ctx.fillRect(20, 2, 2, 1); ctx.fillRect(26, 2, 2, 1);
       }
 
-      // Delicate multi-petal floral wreath crown (matches attached flower crown PNG!)
       if (flowerCrown) {
         for (let x = 0; x < 32; x++) {
           const wave = Math.round(Math.sin(x * 0.45) * 0.8);
@@ -821,6 +864,9 @@ export function createVoxelTextures(): VoxelTextureLib {
     spruceRoof,
     oakLog,
     oakLeaves,
+    lanternBody,
+    poppyFlower,
+    dandelionFlower,
     windowGlow,
     parchment,
     altarCloth,

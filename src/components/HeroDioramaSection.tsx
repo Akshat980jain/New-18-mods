@@ -19,6 +19,7 @@ import {
   createAltarStand,
   createCradle,
   createDoubleBed,
+  createDraftingTable,
   createFlower,
   createGraveMarker,
   createLanternPost,
@@ -258,10 +259,10 @@ export function HeroDioramaSection({ modFileCount, onNavigateCard }: HeroDiorama
     });
 
     // Warm/Cool Night Studio Lighting (balanced so Minecraft pixel textures read crisp, not washed out)
-    const hemi = new THREE.HemisphereLight(0xaabfff, 0x262036, 0.92);
+    const hemi = new THREE.HemisphereLight(0xbcd0ff, 0x2a243d, 1.1);
     scene.add(hemi);
 
-    const moonLight = new THREE.DirectionalLight(0xffe9c7, 1.15);
+    const moonLight = new THREE.DirectionalLight(0xffeed0, 1.35);
     moonLight.position.set(10, 16, 12);
     if (!isSoftwareGl) {
       moonLight.castShadow = true;
@@ -439,10 +440,15 @@ export function HeroDioramaSection({ modFileCount, onNavigateCard }: HeroDiorama
     pip.position.set(-4.8, 0.08, 3.6);
     scene.add(pip);
 
-    // Back Left: Registry Board & Librarian Clara
+    // Back Left: Registry Board + Companion Drafting Table & Librarian Clara
     const board = createRegistryBoard(tex);
     board.position.set(-5.5, 0.08, -2.5);
     scene.add(board);
+
+    const table = createDraftingTable(tex);
+    table.position.set(-4.35, 0.08, -1.85);
+    table.rotation.y = -0.35;
+    scene.add(table);
 
     const clara = createMinecraftVillager(tex, {
       robeColor: 0x1d4ed8,
@@ -503,7 +509,7 @@ export function HeroDioramaSection({ modFileCount, onNavigateCard }: HeroDiorama
       [-8.8, 1.0, 'dandelion'], [8.9, 1.4, 'poppy'],
     ];
     for (const [fx, fz, kind] of flowerCoords) {
-      const f = createFlower(kind);
+      const f = createFlower(kind, tex);
       f.position.set(fx, 0, fz);
       scene.add(f);
     }
@@ -704,10 +710,10 @@ export function HeroDioramaSection({ modFileCount, onNavigateCard }: HeroDiorama
                 onClick={() => onNavigateCard(card.actionTab, card.screenMode)}
                 className="group text-left focus:outline-none"
               >
-                <div className="relative aspect-[520/380] rounded-xl bg-[#1B1A2A] border border-[#2A2A3E] overflow-hidden transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[#22C55E] group-focus-visible:border-[#22C55E] group-hover:shadow-[0_0_0_1px_rgba(34,197,94,0.3)]">
+                <div className="relative aspect-[520/380] rounded-xl bg-[#191826] border border-[#2A2A3E] overflow-hidden transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[#22C55E] group-focus-visible:border-[#22C55E] group-hover:shadow-[0_0_0_1px_rgba(34,197,94,0.3)]">
                   <div
                     className="absolute top-3 left-3 z-20 w-8 h-8 rounded-lg border border-white/15 flex items-center justify-center text-slate-200 group-hover:border-emerald-400/50 group-hover:text-emerald-300 transition-colors"
-                    style={{ backgroundColor: 'rgba(18, 17, 29, 0.78)' }}
+                    style={{ backgroundColor: 'rgba(18, 17, 29, 0.82)' }}
                   >
                     <Icon className="w-4 h-4" />
                   </div>

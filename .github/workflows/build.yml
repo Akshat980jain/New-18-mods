@@ -2,10 +2,10 @@ name: Build Mod Jar
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -15,9 +15,6 @@ jobs:
   test:
     name: Automated GameTests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ${{ hashFiles('mod/build.gradle') != '' && 'mod' || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,7 +31,9 @@ jobs:
           gradle-version: '8.12'
 
       - name: Run Fabric GameTests & Unit Tests
-        run: gradle test runGametest --no-daemon --stacktrace
+        run: |
+          if [ -f mod/build.gradle ]; then cd mod; fi
+          gradle test runGametest --no-daemon --stacktrace
 
       - name: Upload GameTest Report
         if: always()
@@ -50,9 +49,6 @@ jobs:
     name: Build Remapped Mod Jar
     needs: test
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ${{ hashFiles('mod/build.gradle') != '' && 'mod' || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -69,7 +65,9 @@ jobs:
           gradle-version: '8.12'
 
       - name: Compile & Remap Mod Jar
-        run: gradle build --no-daemon --stacktrace
+        run: |
+          if [ -f mod/build.gradle ]; then cd mod; fi
+          gradle build --no-daemon --stacktrace
 
       - name: Upload Jar Artifact
         uses: actions/upload-artifact@v4
