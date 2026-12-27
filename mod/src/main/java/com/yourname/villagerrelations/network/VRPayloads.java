@@ -6,112 +6,114 @@ import com.yourname.villagerrelations.data.StandingLedger;
 import com.yourname.villagerrelations.profession.OfficiantBrain;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Uuids;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Server-authoritative C2S payloads for proposal, ceremony scheduling, divorce, elections, and decrees.
+ * Server-authoritative serverbound payloads for proposal, ceremony scheduling, divorce, and elections.
  */
 public class VRPayloads {
-    public record ProposePayload(UUID villagerA, UUID villagerB) implements CustomPayload {
-        public static final Id<ProposePayload> ID = new Id<>(Identifier.of(VillagerRelations.MOD_ID, "propose"));
-        public static final PacketCodec<RegistryByteBuf, ProposePayload> CODEC = PacketCodec.tuple(
-                Uuids.PACKET_CODEC, ProposePayload::villagerA,
-                Uuids.PACKET_CODEC, ProposePayload::villagerB,
+    public record ProposePayload(UUID villagerA, UUID villagerB) implements CustomPacketPayload {
+        public static final Type<ProposePayload> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(VillagerRelations.MOD_ID, "propose"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ProposePayload> STREAM_CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, ProposePayload::villagerA,
+                UUIDUtil.STREAM_CODEC, ProposePayload::villagerB,
                 ProposePayload::new
         );
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
     public record ScheduleCeremonyPayload(UUID villagerA, UUID villagerB, BlockPos altarPos,
-                                          int scheduleSlot, int ringTier) implements CustomPayload {
-        public static final Id<ScheduleCeremonyPayload> ID =
-                new Id<>(Identifier.of(VillagerRelations.MOD_ID, "schedule_ceremony"));
-        public static final PacketCodec<RegistryByteBuf, ScheduleCeremonyPayload> CODEC = PacketCodec.tuple(
-                Uuids.PACKET_CODEC, ScheduleCeremonyPayload::villagerA,
-                Uuids.PACKET_CODEC, ScheduleCeremonyPayload::villagerB,
-                BlockPos.PACKET_CODEC, ScheduleCeremonyPayload::altarPos,
-                PacketCodecs.INTEGER, ScheduleCeremonyPayload::scheduleSlot,
-                PacketCodecs.INTEGER, ScheduleCeremonyPayload::ringTier,
+                                          int scheduleSlot, int ringTier) implements CustomPacketPayload {
+        public static final Type<ScheduleCeremonyPayload> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(VillagerRelations.MOD_ID, "schedule_ceremony"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ScheduleCeremonyPayload> STREAM_CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, ScheduleCeremonyPayload::villagerA,
+                UUIDUtil.STREAM_CODEC, ScheduleCeremonyPayload::villagerB,
+                BlockPos.STREAM_CODEC, ScheduleCeremonyPayload::altarPos,
+                ByteBufCodecs.INT, ScheduleCeremonyPayload::scheduleSlot,
+                ByteBufCodecs.INT, ScheduleCeremonyPayload::ringTier,
                 ScheduleCeremonyPayload::new
         );
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record DivorceConfirmPayload(UUID villagerA, UUID villagerB, String reason) implements CustomPayload {
-        public static final Id<DivorceConfirmPayload> ID =
-                new Id<>(Identifier.of(VillagerRelations.MOD_ID, "divorce_confirm"));
-        public static final PacketCodec<RegistryByteBuf, DivorceConfirmPayload> CODEC = PacketCodec.tuple(
-                Uuids.PACKET_CODEC, DivorceConfirmPayload::villagerA,
-                Uuids.PACKET_CODEC, DivorceConfirmPayload::villagerB,
-                PacketCodecs.STRING, DivorceConfirmPayload::reason,
+    public record DivorceConfirmPayload(UUID villagerA, UUID villagerB, String reason) implements CustomPacketPayload {
+        public static final Type<DivorceConfirmPayload> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(VillagerRelations.MOD_ID, "divorce_confirm"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, DivorceConfirmPayload> STREAM_CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, DivorceConfirmPayload::villagerA,
+                UUIDUtil.STREAM_CODEC, DivorceConfirmPayload::villagerB,
+                ByteBufCodecs.STRING_UTF8, DivorceConfirmPayload::reason,
                 DivorceConfirmPayload::new
         );
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record CallElectionPayload(BlockPos boardPos) implements CustomPayload {
-        public static final Id<CallElectionPayload> ID =
-                new Id<>(Identifier.of(VillagerRelations.MOD_ID, "call_election"));
-        public static final PacketCodec<RegistryByteBuf, CallElectionPayload> CODEC = PacketCodec.tuple(
-                BlockPos.PACKET_CODEC, CallElectionPayload::boardPos,
+    public record CallElectionPayload(BlockPos boardPos) implements CustomPacketPayload {
+        public static final Type<CallElectionPayload> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(VillagerRelations.MOD_ID, "call_election"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, CallElectionPayload> STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, CallElectionPayload::boardPos,
                 CallElectionPayload::new
         );
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
     public static void register() {
-        PayloadTypeRegistry.playC2S().register(ProposePayload.ID, ProposePayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(ScheduleCeremonyPayload.ID, ScheduleCeremonyPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(DivorceConfirmPayload.ID, DivorceConfirmPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(CallElectionPayload.ID, CallElectionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ProposePayload.TYPE, ProposePayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ScheduleCeremonyPayload.TYPE, ScheduleCeremonyPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(DivorceConfirmPayload.TYPE, DivorceConfirmPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CallElectionPayload.TYPE, CallElectionPayload.STREAM_CODEC);
 
-        ServerPlayNetworking.registerGlobalReceiver(ProposePayload.ID, (payload, ctx) -> ctx.server().execute(() -> {
-            ServerWorld world = ctx.player().getServerWorld();
-            if (world.getEntity(payload.villagerA()) instanceof VillagerEntity a
-                    && world.getEntity(payload.villagerB()) instanceof VillagerEntity b) {
+        ServerPlayNetworking.registerGlobalReceiver(ProposePayload.TYPE, (payload, ctx) -> ctx.server().execute(() -> {
+            if (ctx.player().level() instanceof ServerLevel level
+                    && level.getEntity(payload.villagerA()) instanceof Villager a
+                    && level.getEntity(payload.villagerB()) instanceof Villager b) {
                 RelationshipComponent.get(a).tryPropose(a, b);
             }
         }));
 
-        ServerPlayNetworking.registerGlobalReceiver(ScheduleCeremonyPayload.ID, (payload, ctx) -> ctx.server().execute(() -> {
+        ServerPlayNetworking.registerGlobalReceiver(ScheduleCeremonyPayload.TYPE, (payload, ctx) -> ctx.server().execute(() -> {
             int ringBonus = switch (payload.ringTier()) {
                 case 2 -> 5; // Diamond
                 case 1 -> 2; // Gold
                 default -> 0; // Iron
             };
             OfficiantBrain.queueCeremony(payload.villagerA(), payload.villagerB(),
-                    payload.altarPos(), ringBonus, ctx.player().getUuid());
+                    payload.altarPos(), ringBonus, ctx.player().getUUID());
         }));
 
-        ServerPlayNetworking.registerGlobalReceiver(DivorceConfirmPayload.ID, (payload, ctx) -> ctx.server().execute(() -> {
-            ServerWorld world = ctx.player().getServerWorld();
-            if (world.getEntity(payload.villagerA()) instanceof VillagerEntity a
-                    && world.getEntity(payload.villagerB()) instanceof VillagerEntity b) {
-                RelationshipComponent.divorce(a, b, world.getTimeOfDay() / 24000L, payload.reason());
+        ServerPlayNetworking.registerGlobalReceiver(DivorceConfirmPayload.TYPE, (payload, ctx) -> ctx.server().execute(() -> {
+            if (ctx.player().level() instanceof ServerLevel level
+                    && level.getEntity(payload.villagerA()) instanceof Villager a
+                    && level.getEntity(payload.villagerB()) instanceof Villager b) {
+                RelationshipComponent.divorce(a, b, level.getDayTime() / 24000L, payload.reason());
             }
         }));
 
-        ServerPlayNetworking.registerGlobalReceiver(CallElectionPayload.ID, (payload, ctx) -> ctx.server().execute(() -> {
-            ServerWorld world = ctx.player().getServerWorld();
-            List<VillagerEntity> villagers = world.getEntitiesByClass(
-                    VillagerEntity.class,
-                    new Box(payload.boardPos()).expand(48.0),
-                    v -> true
-            );
-            StandingLedger ledger = StandingLedger.forVillage(world, payload.boardPos());
-            ledger.startElection(villagers);
+        ServerPlayNetworking.registerGlobalReceiver(CallElectionPayload.TYPE, (payload, ctx) -> ctx.server().execute(() -> {
+            if (ctx.player().level() instanceof ServerLevel level) {
+                List<Villager> villagers = level.getEntitiesOfClass(
+                        Villager.class,
+                        new AABB(payload.boardPos()).inflate(48.0),
+                        v -> true
+                );
+                StandingLedger ledger = StandingLedger.forVillage(level, payload.boardPos());
+                ledger.startElection(villagers);
+            }
         }));
     }
 }

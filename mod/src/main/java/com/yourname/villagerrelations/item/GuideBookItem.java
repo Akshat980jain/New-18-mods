@@ -1,14 +1,13 @@
 package com.yourname.villagerrelations.item;
 
-import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.WrittenBookContentComponent;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.RawFilteredPair;
-import net.minecraft.text.Text;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.Filterable;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.WrittenBookContent;
 
 import java.util.HashSet;
 import java.util.List;
@@ -21,21 +20,23 @@ import java.util.UUID;
 public class GuideBookItem extends Item {
     private static final Set<UUID> RECEIVED_PLAYERS = new HashSet<>();
 
-    public GuideBookItem(Settings settings) {
-        super(settings);
+    public GuideBookItem(Properties properties) {
+        super(properties);
     }
 
-    public static void giveOnce(ServerPlayerEntity player) {
-        if (RECEIVED_PLAYERS.add(player.getUuid())) {
+    public static void giveOnce(ServerPlayer player) {
+        if (RECEIVED_PLAYERS.add(player.getUUID())) {
             ItemStack book = createGuideBookStack();
-            player.getInventory().offerOrDrop(book);
-            player.sendMessage(Text.literal("Received the Villager Relations Guide Book."), false);
+            if (!player.getInventory().add(book)) {
+                player.drop(book, false);
+            }
+            player.sendSystemMessage(Component.literal("Received the Villager Relations Guide Book."));
         }
     }
 
     public static ItemStack createGuideBookStack() {
         ItemStack stack = new ItemStack(Items.WRITTEN_BOOK);
-        List<RawFilteredPair<Text>> pages = List.of(
+        List<Filterable<Component>> pages = List.of(
                 page("Villager Relations\n\nAdds Officiants, courtship gifts, ceremonies, divorce, double beds, nursery cradles, village standing, elections, and mourning.\n\nIntegrates softly with Gender, Golem Family, and Builder mods."),
                 page("Status Icon Key\n\n(none) = Single\n\u2661 pink = Courting\n\u2661\u25CB gold = Engaged\n\u2665 red = Married\n\uD83D\uDC94 gray = Widowed\n\nToggle icons or sneak-tooltip in config."),
                 page("Courtship & Gifts\n\nRight-click a Single or Courting villager with:\n- Emerald: +5\n- Poppy: +8\n- Cake: +15\n- Enchanted Book: +20\n- Netherite Scrap: +30\n\n60 = Courting\n85 = Proposal Ready"),
@@ -44,8 +45,8 @@ public class GuideBookItem extends Item {
                 page("Standing & Elections\n\nWork: +1/day\nMarriage: +10\nDivorce: -5\nChild Raised: +15\nIdle 3+ days: -1/day\n\nOldest eligible resident becomes Elder. Call Mayor Elections from the Registry Board."),
                 page("Operator Commands\n\n/vrelations info <target>\n/vrelations setaffection <a> <b> <0-100>\n/vrelations marry <a> <b>\n/vrelations divorce <a> <b>\n/vrelations standing <id> <delta> <reason>\n/vrelations election start <villageId>\n/vrelations reload")
         );
-        stack.set(DataComponentTypes.WRITTEN_BOOK_CONTENT, new WrittenBookContentComponent(
-                RawFilteredPair.of("Villager Relations Guide"),
+        stack.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(
+                Filterable.passThrough("Villager Relations Guide"),
                 "Village Registry",
                 0,
                 pages,
@@ -54,7 +55,7 @@ public class GuideBookItem extends Item {
         return stack;
     }
 
-    private static RawFilteredPair<Text> page(String text) {
-        return RawFilteredPair.of(Text.literal(text));
+    private static Filterable<Component> page(String text) {
+        return Filterable.passThrough(Component.literal(text));
     }
 }

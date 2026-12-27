@@ -2,67 +2,67 @@ package com.yourname.villagerrelations.block;
 
 import com.mojang.serialization.MapCodec;
 import com.yourname.villagerrelations.screen.OfficiantScreenHandler;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
-import net.minecraft.block.BlockRenderType;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.BlockWithEntity;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Officiant workstation & ceremony focal point (Specification Sec. 4.2 & Sec. 10.3).
  */
-public class AltarStandBlock extends BlockWithEntity {
-    public static final MapCodec<AltarStandBlock> CODEC = createCodec(AltarStandBlock::new);
+public class AltarStandBlock extends BaseEntityBlock {
+    public static final MapCodec<AltarStandBlock> CODEC = simpleCodec(AltarStandBlock::new);
 
-    public AltarStandBlock(Settings settings) {
-        super(settings);
+    public AltarStandBlock(Properties properties) {
+        super(properties);
     }
 
     @Override
-    protected MapCodec<? extends BlockWithEntity> getCodec() {
+    protected MapCodec<? extends BaseEntityBlock> codec() {
         return CODEC;
     }
 
     @Override
-    public BlockRenderType getRenderType(BlockState state) {
-        return BlockRenderType.MODEL;
+    protected RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     @Override
-    public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new AltarStandBlockEntity(pos, state);
     }
 
     @Override
-    protected ActionResult onUse(BlockState state, World world, BlockPos pos,
-                                 PlayerEntity player, BlockHitResult hit) {
-        if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer) {
-            serverPlayer.openHandledScreen(new ExtendedScreenHandlerFactory<BlockPos>() {
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
+                                                 Player player, BlockHitResult hit) {
+        if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+            serverPlayer.openMenu(new ExtendedMenuProvider<BlockPos>() {
                 @Override
-                public BlockPos getScreenOpeningData(ServerPlayerEntity p) {
+                public BlockPos getScreenOpeningData(ServerPlayer p) {
                     return pos;
                 }
 
                 @Override
-                public Text getDisplayName() {
-                    return Text.translatable("block.villagerrelations.altar_stand");
+                public Component getDisplayName() {
+                    return Component.translatable("block.villagerrelations.altar_stand");
                 }
 
                 @Override
-                public ScreenHandler createMenu(int syncId, PlayerInventory inv, PlayerEntity p) {
-                    return new OfficiantScreenHandler(syncId, inv, pos);
+                public AbstractContainerMenu createMenu(int containerId, Inventory inv, Player p) {
+                    return new OfficiantScreenHandler(containerId, inv, pos);
                 }
             });
         }
-        return ActionResult.SUCCESS;
+        return InteractionResult.SUCCESS;
     }
 }

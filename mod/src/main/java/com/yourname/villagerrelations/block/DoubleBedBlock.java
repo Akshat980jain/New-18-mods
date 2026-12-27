@@ -1,15 +1,15 @@
 package com.yourname.villagerrelations.block;
 
 import com.yourname.villagerrelations.data.RelationshipComponent;
-import net.minecraft.block.BedBlock;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.util.DyeColor;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.UUID;
 
@@ -18,34 +18,34 @@ import java.util.UUID;
  * and provisional home-point claiming (Specification Sec. 8).
  */
 public class DoubleBedBlock extends BedBlock {
-    private static final VoxelShape DOUBLE_SHAPE = VoxelShapes.cuboid(0.0, 0.0, 0.0, 1.0, 0.625, 1.0);
+    private static final VoxelShape DOUBLE_SHAPE = Block.box(0.0, 0.0, 0.0, 16.0, 10.0, 16.0);
 
-    public DoubleBedBlock(DyeColor color, Settings settings) {
-        super(color, settings);
+    public DoubleBedBlock(DyeColor color, Properties properties) {
+        super(color, properties);
     }
 
     @Override
-    public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return DOUBLE_SHAPE;
     }
 
     /**
      * Checks whether two villagers may share this DoubleBedBlock simultaneously (Sec. 8.1).
      */
-    public boolean canSleepTwo(VillagerEntity a, VillagerEntity b) {
+    public boolean canSleepTwo(Villager a, Villager b) {
         UUID spouseOfA = RelationshipComponent.get(a).getSpouseUuid();
         UUID spouseOfB = RelationshipComponent.get(b).getSpouseUuid();
-        return spouseOfA != null && spouseOfA.equals(b.getUuid())
-                && spouseOfB != null && spouseOfB.equals(a.getUuid());
+        return spouseOfA != null && spouseOfA.equals(b.getUUID())
+                && spouseOfB != null && spouseOfB.equals(a.getUUID());
     }
 
     /**
      * Provisional claim helper to avoid softlocking when a spouse is still pathing in (Sec. 8.2).
      */
-    public static boolean canClaimHome(VillagerEntity claimant, VillagerEntity currentOwner) {
+    public static boolean canClaimHome(Villager claimant, Villager currentOwner) {
         if (currentOwner == null) return true;
-        if (currentOwner.getUuid().equals(claimant.getUuid())) return true;
+        if (currentOwner.getUUID().equals(claimant.getUUID())) return true;
         UUID spouse = RelationshipComponent.get(currentOwner).getSpouseUuid();
-        return spouse != null && spouse.equals(claimant.getUuid());
+        return spouse != null && spouse.equals(claimant.getUUID());
     }
 }

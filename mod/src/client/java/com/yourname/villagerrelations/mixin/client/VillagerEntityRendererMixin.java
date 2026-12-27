@@ -3,53 +3,55 @@ package com.yourname.villagerrelations.mixin.client;
 import com.yourname.villagerrelations.config.VRConfig;
 import com.yourname.villagerrelations.data.RelationshipComponent;
 import com.yourname.villagerrelations.data.RelationshipState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.entity.VillagerEntityRenderer;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.VillagerRenderer;
+import net.minecraft.client.renderer.entity.state.VillagerRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.npc.villager.Villager;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Appends relationship status icon alongside existing gender mod symbols without replacing them (Sec. 5.1 & 5.2).
+ * Appends relationship status icon alongside existing villager nametag/gender symbols in MC 26.2 extractRenderState (Sec. 5.1 & 5.2).
  */
-@Mixin(VillagerEntityRenderer.class)
+@Mixin(VillagerRenderer.class)
 public abstract class VillagerEntityRendererMixin {
-    @Inject(method = "getText", at = @At("RETURN"), cancellable = true, require = 0)
-    private void vr$appendStatusIcon(VillagerEntity villager, CallbackInfoReturnable<Text> cir) {
+    @Inject(
+            method = "extractRenderState(Lnet/minecraft/world/entity/npc/villager/Villager;Lnet/minecraft/client/renderer/entity/state/VillagerRenderState;F)V",
+            at = @At("TAIL"),
+            require = 0
+    )
+    private void vr$appendStatusIcon(Villager villager, VillagerRenderState state, float partialTick, CallbackInfo ci) {
         VRConfig.ClientConfig cfg = VRConfig.get().client;
         if (!cfg.showRelationshipIcons) {
             return;
         }
-        int ordinal = villager.getDataTracker().get(RelationshipComponent.RELATIONSHIP_STATE);
-        RelationshipState state = RelationshipState.fromOrdinal(ordinal);
-        if (state == RelationshipState.SINGLE && !cfg.showAffectionTooltip) {
+        int ordinal = villager.getEntityData().get(RelationshipComponent.RELATIONSHIP_STATE);
+        RelationshipState relState = RelationshipState.fromOrdinal(ordinal);
+        if (relState == RelationshipState.SINGLE && !cfg.showAffectionTooltip) {
             return;
         }
 
-        Text base = cir.getReturnValue();
-        MutableText out = base != null ? base.copy() : Text.empty();
-        if (state != RelationshipState.SINGLE) {
-            out.append(Text.literal(" " + state.getGlyph()).styled(s -> s.withColor(state.getColorHex())));
+        MutableComponent out = state.nameTag != null
+                ? state.nameTag.copy()
+                : villager.getDisplayName().copy();
+
+        if (relState != RelationshipState.SINGLE) {
+            out.append(Component.literal(" " + relState.getGlyph())
+                    .withStyle(s -> s.withColor(relState.getColorHex())));
         }
 
         // Optional power-user tooltip while sneaking (Sec. 5.2)
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (cfg.showAffectionTooltip && client.player != null && client.player.isSneaking()) {
-            int aff = villager.getDataTracker().get(RelationshipComponent.AFFECTION_LEVEL);
-            out.append(Text.literal(" [" + aff + "%]").formatted(Formatting.GRAY));
+        Minecraft client = Minecraft.getInstance();
+        if (cfg.showAffectionTooltip && client.player != null && client.player.isShiftKeyDown()) {
+            int aff = villager.getEntityData().get(RelationshipComponent.AFFECTION_LEVEL);
+            out.append(Component.literal(" [" + aff + "%]").withStyle(ChatFormatting.GRAY));
         }
 
-        cir.setReturnValue(out);
-    }
-
-    @Unique
-    private static String vr$statusLabel(RelationshipState state) {
-        return state.getLabel();
+        state.nameTag = out;
     }
 }

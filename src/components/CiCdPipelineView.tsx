@@ -55,7 +55,7 @@ export function CiCdPipelineView({ config }: CiCdPipelineViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">GitHub Actions CI/CD Pipeline (.github/workflows/build.yml)</h2>
-            <p className="text-xs text-slate-400">Uses <span className="font-mono text-slate-300">gradle/actions/setup-gradle@v4</span> + Temurin Java 21 so GitHub compiles the <span className="font-mono text-slate-300">.jar</span> without any local Gradle wrapper or setup.</p>
+            <p className="text-xs text-slate-400">Uses <span className="font-mono text-slate-300">gradle/actions/setup-gradle@v4</span> + Temurin Java 25 so GitHub compiles the <span className="font-mono text-slate-300">.jar</span> without any local Gradle wrapper or setup.</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -80,7 +80,7 @@ export function CiCdPipelineView({ config }: CiCdPipelineViewProps) {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           {[
             { step: '1. Trigger', title: 'Push / PR / Tag v*', desc: 'Also supports manual workflow_dispatch from GitHub UI' },
-            { step: '2. Job: test', title: 'Java 21 + Gradle 8.12', desc: 'Runs gradle test runGametest and uploads junit.xml' },
+            { step: '2. Job: test', title: 'Java 25 + Gradle 9.9.4', desc: 'Runs gradle test runGametest and uploads junit.xml' },
             { step: '3. Job: build', title: 'needs: test gate', desc: 'Runs gradle build to produce remapped Fabric .jar' },
             { step: '4. Publish', title: 'Artifact & Release', desc: 'Uploads villagerrelations-jar and releases on v* tags' },
           ].map((stage) => (

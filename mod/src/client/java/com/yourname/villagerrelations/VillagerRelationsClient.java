@@ -5,7 +5,7 @@ import com.yourname.villagerrelations.screen.GiftExchangeScreen;
 import com.yourname.villagerrelations.screen.OfficiantScreen;
 import com.yourname.villagerrelations.screen.RegistryBoardScreen;
 import net.fabricmc.api.ClientModInitializer;
-import net.minecraft.client.gui.screen.ingame.HandledScreens;
+import net.minecraft.client.gui.screens.MenuScreens;
 
 /**
  * Client entrypoint registering screens and overlay configuration (Sec. 1).
@@ -13,8 +13,8 @@ import net.minecraft.client.gui.screen.ingame.HandledScreens;
 public class VillagerRelationsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        HandledScreens.register(MRRegistries.OFFICIANT_SCREEN_HANDLER, OfficiantScreen::new);
-        HandledScreens.register(MRRegistries.GIFT_EXCHANGE_SCREEN_HANDLER, GiftExchangeScreen::new);
-        HandledScreens.register(MRRegistries.REGISTRY_BOARD_SCREEN_HANDLER, RegistryBoardScreen::new);
+        MenuScreens.register(MRRegistries.OFFICIANT_SCREEN_HANDLER, OfficiantScreen::new);
+        MenuScreens.register(MRRegistries.GIFT_EXCHANGE_SCREEN_HANDLER, GiftExchangeScreen::new);
+        MenuScreens.register(MRRegistries.REGISTRY_BOARD_SCREEN_HANDLER, RegistryBoardScreen::new);
     }
 }

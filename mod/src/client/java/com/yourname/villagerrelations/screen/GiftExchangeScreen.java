@@ -1,35 +1,34 @@
 package com.yourname.villagerrelations.screen;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
 
 /**
  * Gift Exchange & Affection panel client GUI (Sec. 6.2).
  */
-public class GiftExchangeScreen extends HandledScreen<GiftExchangeScreenHandler> {
-    public GiftExchangeScreen(GiftExchangeScreenHandler handler, PlayerInventory inventory, Text title) {
-        super(handler, inventory, title);
-        this.backgroundWidth = 220;
-        this.backgroundHeight = 160;
+public class GiftExchangeScreen extends AbstractContainerScreen<GiftExchangeScreenHandler> {
+    public GiftExchangeScreen(GiftExchangeScreenHandler menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        this.imageWidth = 220;
+        this.imageHeight = 160;
     }
 
     @Override
-    protected void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
-        int x = (this.width - this.backgroundWidth) / 2;
-        int y = (this.height - this.backgroundHeight) / 2;
-        context.fill(x, y, x + this.backgroundWidth, y + this.backgroundHeight, 0xFFF8FAFC);
-        context.drawBorder(x, y, this.backgroundWidth, this.backgroundHeight, 0xFFCBD5E1);
+    protected void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        int x = (this.width - this.imageWidth) / 2;
+        int y = (this.height - this.imageHeight) / 2;
+        graphics.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFFF8FAFC);
+        graphics.outline(x, y, this.imageWidth, this.imageHeight, 0xFFCBD5E1);
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context, mouseX, mouseY, delta);
-        super.render(context, mouseX, mouseY, delta);
-        int x = (this.width - this.backgroundWidth) / 2;
-        int y = (this.height - this.backgroundHeight) / 2;
-        context.drawText(this.textRenderer, "Affection Meter (0-100)", x + 12, y + 26, 0x0F172A, false);
-        context.drawText(this.textRenderer, "Recent Gift History (Last 10)", x + 12, y + 66, 0x0F172A, false);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        int x = (this.width - this.imageWidth) / 2;
+        int y = (this.height - this.imageHeight) / 2;
+        graphics.text(this.font, "Affection Meter (0-100)", x + 12, y + 26, 0xFF0F172A, false);
+        graphics.text(this.font, "Recent Gift History (Last 10)", x + 12, y + 66, 0xFF0F172A, false);
     }
 }

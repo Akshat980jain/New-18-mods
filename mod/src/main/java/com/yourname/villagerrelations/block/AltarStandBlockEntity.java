@@ -1,11 +1,12 @@
 package com.yourname.villagerrelations.block;
 
 import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 import java.util.UUID;
 
@@ -20,26 +21,28 @@ public class AltarStandBlockEntity extends BlockEntity {
     public UUID getAssignedOfficiantUuid() { return assignedOfficiantUuid; }
     public void setAssignedOfficiantUuid(UUID uuid) {
         this.assignedOfficiantUuid = uuid;
-        markDirty();
+        setChanged();
     }
 
     public int getPendingCeremonies() { return pendingCeremonies; }
     public void incrementPending() {
         this.pendingCeremonies++;
-        markDirty();
+        setChanged();
     }
 
     @Override
-    protected void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
-        super.writeNbt(nbt, registryLookup);
-        if (assignedOfficiantUuid != null) nbt.putUuid("officiantUuid", assignedOfficiantUuid);
-        nbt.putInt("pendingCeremonies", pendingCeremonies);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if (assignedOfficiantUuid != null) {
+            output.store("officiantUuid", UUIDUtil.CODEC, assignedOfficiantUuid);
+        }
+        output.putInt("pendingCeremonies", pendingCeremonies);
     }
 
     @Override
-    protected void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
-        super.readNbt(nbt, registryLookup);
-        assignedOfficiantUuid = nbt.containsUuid("officiantUuid") ? nbt.getUuid("officiantUuid") : null;
-        pendingCeremonies = nbt.getInt("pendingCeremonies");
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        assignedOfficiantUuid = input.read("officiantUuid", UUIDUtil.CODEC).orElse(null);
+        pendingCeremonies = input.getIntOr("pendingCeremonies", 0);
     }
 }

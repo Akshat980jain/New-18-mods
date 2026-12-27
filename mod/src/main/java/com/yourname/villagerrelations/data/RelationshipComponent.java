@@ -1,59 +1,134 @@
 package com.yourname.villagerrelations.data;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.yourname.villagerrelations.VillagerRelations;
 import com.yourname.villagerrelations.config.VRConfig;
 import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 
 import java.util.*;
 
 /**
- * Single source of truth for per-villager relationship state, TrackedData synchronization,
- * persistent NBT schema ("RelationshipData"), and state machine transitions (Sec. 2 & Sec. 3).
+ * Single source of truth for per-villager relationship state, SynchedEntityData sync,
+ * Codec persistence ("RelationshipData"), and state machine transitions (Sec. 2 & Sec. 3).
  */
 public class RelationshipComponent {
     public static final String NBT_KEY = "RelationshipData";
     public static final int GIFT_LOG_CAP = 10;
     public static final int STANDING_HISTORY_CAP = 20;
 
-    // Synced TrackedData fields registered in VillagerEntityMixin.initDataTracker (Sec. 2)
-    public static final TrackedData<Integer> RELATIONSHIP_STATE =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.INTEGER);
-    public static final TrackedData<Integer> AFFECTION_LEVEL =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.INTEGER);
-    public static final TrackedData<Optional<UUID>> SPOUSE_UUID =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.OPTIONAL_UUID);
-    public static final TrackedData<Optional<UUID>> COURTING_UUID =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.OPTIONAL_UUID);
-    public static final TrackedData<Long> MARRIAGE_DAY =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.LONG);
-    public static final TrackedData<Integer> STANDING_SCORE =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.INTEGER);
-    public static final TrackedData<Long> WIDOWED_SINCE =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.LONG);
-    public static final TrackedData<Boolean> CEREMONY_POSE =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-    public static final TrackedData<Boolean> BED_DOUBLE_OCCUPANT =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-    public static final TrackedData<Boolean> IS_ELDER =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-    public static final TrackedData<Boolean> IS_MAYOR =
-            DataTracker.registerData(VillagerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    // Synced fields registered in VillagerEntityMixin.defineSynchedData (Sec. 2)
+    public static final EntityDataAccessor<Integer> RELATIONSHIP_STATE =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.INT);
+    public static final EntityDataAccessor<Integer> AFFECTION_LEVEL =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.INT);
+    public static final EntityDataAccessor<String> SPOUSE_UUID =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.STRING);
+    public static final EntityDataAccessor<String> COURTING_UUID =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.STRING);
+    public static final EntityDataAccessor<Long> MARRIAGE_DAY =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.LONG);
+    public static final EntityDataAccessor<Integer> STANDING_SCORE =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.INT);
+    public static final EntityDataAccessor<Long> WIDOWED_SINCE =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.LONG);
+    public static final EntityDataAccessor<Boolean> CEREMONY_POSE =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.BOOLEAN);
+    public static final EntityDataAccessor<Boolean> BED_DOUBLE_OCCUPANT =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.BOOLEAN);
+    public static final EntityDataAccessor<Boolean> IS_ELDER =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.BOOLEAN);
+    public static final EntityDataAccessor<Boolean> IS_MAYOR =
+            SynchedEntityData.defineId(Villager.class, EntityDataSerializers.BOOLEAN);
 
     private static final Map<UUID, RelationshipComponent> SERVER_CACHE = new HashMap<>();
 
-    public record GiftEntry(UUID giver, String giverName, String itemId, long day) {}
-    public record StandingEntry(int delta, String reason, long day) {}
+    public record GiftEntry(UUID giver, String giverName, String itemId, long day) {
+        public static final Codec<GiftEntry> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+                UUIDUtil.CODEC.fieldOf("giver").forGetter(GiftEntry::giver),
+                Codec.STRING.fieldOf("giverName").forGetter(GiftEntry::giverName),
+                Codec.STRING.fieldOf("item").forGetter(GiftEntry::itemId),
+                Codec.LONG.fieldOf("day").forGetter(GiftEntry::day)
+        ).apply(inst, GiftEntry::new));
+    }
+
+    public record StandingEntry(int delta, String reason, long day) {
+        public static final Codec<StandingEntry> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+                Codec.INT.fieldOf("delta").forGetter(StandingEntry::delta),
+                Codec.STRING.fieldOf("reason").forGetter(StandingEntry::reason),
+                Codec.LONG.fieldOf("day").forGetter(StandingEntry::day)
+        ).apply(inst, StandingEntry::new));
+    }
+
+    public record PairAffectionEntry(UUID uuid, int value) {
+        public static final Codec<PairAffectionEntry> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+                UUIDUtil.CODEC.fieldOf("uuid").forGetter(PairAffectionEntry::uuid),
+                Codec.INT.fieldOf("value").forGetter(PairAffectionEntry::value)
+        ).apply(inst, PairAffectionEntry::new));
+    }
+
+    public record Counters(
+            int mourningTicksRemaining,
+            boolean isElder,
+            boolean isMayor,
+            long lastInteractionDay,
+            long lastWorkRewardDay,
+            int daysIdle,
+            int daysLowAffection,
+            long totalTicksAlive
+    ) {
+        public static final Codec<Counters> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+                Codec.INT.optionalFieldOf("mourningTicksRemaining", 0).forGetter(Counters::mourningTicksRemaining),
+                Codec.BOOL.optionalFieldOf("isElder", false).forGetter(Counters::isElder),
+                Codec.BOOL.optionalFieldOf("isMayor", false).forGetter(Counters::isMayor),
+                Codec.LONG.optionalFieldOf("lastInteractionDay", 0L).forGetter(Counters::lastInteractionDay),
+                Codec.LONG.optionalFieldOf("lastWorkRewardDay", -1L).forGetter(Counters::lastWorkRewardDay),
+                Codec.INT.optionalFieldOf("daysIdle", 0).forGetter(Counters::daysIdle),
+                Codec.INT.optionalFieldOf("daysLowAffection", 0).forGetter(Counters::daysLowAffection),
+                Codec.LONG.optionalFieldOf("totalTicksAlive", 0L).forGetter(Counters::totalTicksAlive)
+        ).apply(inst, Counters::new));
+    }
+
+    public record SerializedData(
+            int state,
+            int affection,
+            Optional<UUID> spouseUuid,
+            Optional<UUID> courtingUuid,
+            List<GiftEntry> giftLog,
+            List<PairAffectionEntry> pairAffection,
+            long marriageDay,
+            int anniversaryCount,
+            int standingScore,
+            List<StandingEntry> standingHistory,
+            long widowedSince,
+            Counters counters
+    ) {}
+
+    public static final Codec<SerializedData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+            Codec.INT.optionalFieldOf("state", 0).forGetter(SerializedData::state),
+            Codec.INT.optionalFieldOf("affection", 0).forGetter(SerializedData::affection),
+            UUIDUtil.CODEC.optionalFieldOf("spouseUuid").forGetter(SerializedData::spouseUuid),
+            UUIDUtil.CODEC.optionalFieldOf("courtingUuid").forGetter(SerializedData::courtingUuid),
+            GiftEntry.CODEC.listOf().optionalFieldOf("giftLog", List.of()).forGetter(SerializedData::giftLog),
+            PairAffectionEntry.CODEC.listOf().optionalFieldOf("pairAffection", List.of()).forGetter(SerializedData::pairAffection),
+            Codec.LONG.optionalFieldOf("marriageDay", -1L).forGetter(SerializedData::marriageDay),
+            Codec.INT.optionalFieldOf("anniversaryCount", 0).forGetter(SerializedData::anniversaryCount),
+            Codec.INT.optionalFieldOf("standingScore", 0).forGetter(SerializedData::standingScore),
+            StandingEntry.CODEC.listOf().optionalFieldOf("standingHistory", List.of()).forGetter(SerializedData::standingHistory),
+            Codec.LONG.optionalFieldOf("widowedSince", -1L).forGetter(SerializedData::widowedSince),
+            Counters.CODEC.optionalFieldOf("counters", new Counters(0, false, false, 0L, -1L, 0, 0, 0L))
+                    .forGetter(SerializedData::counters)
+    ).apply(inst, SerializedData::new));
 
     private RelationshipState state = RelationshipState.SINGLE;
     private int affection = 0;
@@ -77,34 +152,34 @@ public class RelationshipComponent {
     private BlockPos provisionalDoubleBedPos = null;
     private BlockPos lastGravePos = null;
 
-    public static RelationshipComponent get(VillagerEntity villager) {
-        return SERVER_CACHE.computeIfAbsent(villager.getUuid(), id -> new RelationshipComponent());
+    public static RelationshipComponent get(Villager villager) {
+        return SERVER_CACHE.computeIfAbsent(villager.getUUID(), id -> new RelationshipComponent());
     }
 
     public static void clearCache() {
         SERVER_CACHE.clear();
     }
 
-    public static void initTrackedData(DataTracker.Builder builder) {
-        builder.add(RELATIONSHIP_STATE, RelationshipState.SINGLE.getOrdinalId());
-        builder.add(AFFECTION_LEVEL, 0);
-        builder.add(SPOUSE_UUID, Optional.empty());
-        builder.add(COURTING_UUID, Optional.empty());
-        builder.add(MARRIAGE_DAY, -1L);
-        builder.add(STANDING_SCORE, 0);
-        builder.add(WIDOWED_SINCE, -1L);
-        builder.add(CEREMONY_POSE, false);
-        builder.add(BED_DOUBLE_OCCUPANT, false);
-        builder.add(IS_ELDER, false);
-        builder.add(IS_MAYOR, false);
+    public static void initTrackedData(SynchedEntityData.Builder builder) {
+        builder.define(RELATIONSHIP_STATE, RelationshipState.SINGLE.getOrdinalId());
+        builder.define(AFFECTION_LEVEL, 0);
+        builder.define(SPOUSE_UUID, "");
+        builder.define(COURTING_UUID, "");
+        builder.define(MARRIAGE_DAY, -1L);
+        builder.define(STANDING_SCORE, 0);
+        builder.define(WIDOWED_SINCE, -1L);
+        builder.define(CEREMONY_POSE, false);
+        builder.define(BED_DOUBLE_OCCUPANT, false);
+        builder.define(IS_ELDER, false);
+        builder.define(IS_MAYOR, false);
     }
 
-    public void syncToTracker(VillagerEntity villager) {
-        DataTracker tracker = villager.getDataTracker();
+    public void syncToTracker(Villager villager) {
+        SynchedEntityData tracker = villager.getEntityData();
         tracker.set(RELATIONSHIP_STATE, state.getOrdinalId());
         tracker.set(AFFECTION_LEVEL, affection);
-        tracker.set(SPOUSE_UUID, Optional.ofNullable(spouseUuid));
-        tracker.set(COURTING_UUID, Optional.ofNullable(courtingUuid));
+        tracker.set(SPOUSE_UUID, spouseUuid != null ? spouseUuid.toString() : "");
+        tracker.set(COURTING_UUID, courtingUuid != null ? courtingUuid.toString() : "");
         tracker.set(MARRIAGE_DAY, marriageDay);
         tracker.set(STANDING_SCORE, standingScore);
         tracker.set(WIDOWED_SINCE, widowedSince);
@@ -114,7 +189,7 @@ public class RelationshipComponent {
 
     // --- State Machine Transitions (Single source of truth, Sec. 3) ---
 
-    public boolean giveGift(VillagerEntity target, VillagerEntity giverVillager, UUID giverUuid,
+    public boolean giveGift(Villager target, Villager giverVillager, UUID giverUuid,
                             String giverName, Identifier itemId, long currentDay) {
         VRConfig cfg = VRConfig.get();
         Integer boost = cfg.gifts.get(itemId.toString());
@@ -128,7 +203,6 @@ public class RelationshipComponent {
             return false;
         }
 
-        // Track per-UUID-pair affection so re-courtship after divorce starts fresh (Sec. 7.2)
         int pairVal = Math.min(100, pairAffection.getOrDefault(giverUuid, 0) + boost);
         pairAffection.put(giverUuid, pairVal);
         this.affection = pairVal;
@@ -141,7 +215,7 @@ public class RelationshipComponent {
 
         if (giverVillager != null && areAdultsAndNotRelated(target, giverVillager)) {
             RelationshipComponent giverComp = get(giverVillager);
-            giverComp.pairAffection.put(target.getUuid(), pairVal);
+            giverComp.pairAffection.put(target.getUUID(), pairVal);
             giverComp.affection = pairVal;
             giverComp.lastInteractionDay = currentDay;
 
@@ -150,8 +224,8 @@ public class RelationshipComponent {
                 transitionToCourting(target, giverVillager, giverComp);
             } else if ((state == RelationshipState.COURTING || state == RelationshipState.SINGLE)
                     && pairVal >= cfg.affection.engagementThreshold) {
-                this.courtingUuid = giverVillager.getUuid();
-                giverComp.courtingUuid = target.getUuid();
+                this.courtingUuid = giverVillager.getUUID();
+                giverComp.courtingUuid = target.getUUID();
             }
             giverComp.syncToTracker(giverVillager);
         }
@@ -160,7 +234,7 @@ public class RelationshipComponent {
         return true;
     }
 
-    public boolean tryPropose(VillagerEntity a, VillagerEntity b) {
+    public boolean tryPropose(Villager a, Villager b) {
         VRConfig cfg = VRConfig.get();
         RelationshipComponent ca = get(a);
         RelationshipComponent cb = get(b);
@@ -176,29 +250,29 @@ public class RelationshipComponent {
         }
         ca.state = RelationshipState.ENGAGED;
         cb.state = RelationshipState.ENGAGED;
-        ca.courtingUuid = b.getUuid();
-        cb.courtingUuid = a.getUuid();
+        ca.courtingUuid = b.getUUID();
+        cb.courtingUuid = a.getUUID();
         ca.syncToTracker(a);
         cb.syncToTracker(b);
         return true;
     }
 
-    private void transitionToCourting(VillagerEntity target, VillagerEntity partner, RelationshipComponent partnerComp) {
+    private void transitionToCourting(Villager target, Villager partner, RelationshipComponent partnerComp) {
         this.state = RelationshipState.COURTING;
-        this.courtingUuid = partner.getUuid();
+        this.courtingUuid = partner.getUUID();
         partnerComp.state = RelationshipState.COURTING;
-        partnerComp.courtingUuid = target.getUuid();
+        partnerComp.courtingUuid = target.getUUID();
     }
 
-    public static void marry(VillagerEntity a, VillagerEntity b, long worldDay,
-                             int ringStandingBonus, ServerPlayerEntity initiator) {
+    public static void marry(Villager a, Villager b, long worldDay,
+                             int ringStandingBonus, ServerPlayer initiator) {
         RelationshipComponent ca = get(a);
         RelationshipComponent cb = get(b);
 
         ca.state = RelationshipState.MARRIED;
         cb.state = RelationshipState.MARRIED;
-        ca.spouseUuid = b.getUuid();
-        cb.spouseUuid = a.getUuid();
+        ca.spouseUuid = b.getUUID();
+        cb.spouseUuid = a.getUUID();
         ca.courtingUuid = null;
         cb.courtingUuid = null;
         ca.marriageDay = worldDay;
@@ -222,7 +296,7 @@ public class RelationshipComponent {
         }
     }
 
-    public static void divorce(VillagerEntity a, VillagerEntity b, long worldDay, String reason) {
+    public static void divorce(Villager a, Villager b, long worldDay, String reason) {
         RelationshipComponent ca = get(a);
         RelationshipComponent cb = get(b);
         VRConfig cfg = VRConfig.get();
@@ -234,9 +308,8 @@ public class RelationshipComponent {
         ca.courtingUuid = null;
         cb.courtingUuid = null;
 
-        // Per-pair affection reset to 0 so future re-courtship starts fresh (Sec. 7.2)
-        ca.pairAffection.remove(b.getUuid());
-        cb.pairAffection.remove(a.getUuid());
+        ca.pairAffection.remove(b.getUUID());
+        cb.pairAffection.remove(a.getUUID());
         ca.affection = 0;
         cb.affection = 0;
         ca.daysLowAffection = 0;
@@ -246,12 +319,11 @@ public class RelationshipComponent {
         ca.adjustStanding(-cfg.divorce.standingPenalty, note, worldDay);
         cb.adjustStanding(-cfg.divorce.standingPenalty, note, worldDay);
 
-        // Family tree parent/child links are intentionally preserved in villagergender (Sec. 7.2)
         ca.syncToTracker(a);
         cb.syncToTracker(b);
     }
 
-    public void onSpouseDied(VillagerEntity survivor, long worldDay, BlockPos gravePos) {
+    public void onSpouseDied(Villager survivor, long worldDay, BlockPos gravePos) {
         this.state = RelationshipState.WIDOWED;
         this.spouseUuid = null;
         this.courtingUuid = null;
@@ -261,10 +333,9 @@ public class RelationshipComponent {
         syncToTracker(survivor);
     }
 
-    public void tickDaily(VillagerEntity self, ServerWorld world, long currentDay) {
+    public void tickDaily(Villager self, ServerLevel level, long currentDay) {
         VRConfig cfg = VRConfig.get();
 
-        // Mourning countdown (Sec. 14.3)
         if (state == RelationshipState.WIDOWED) {
             if (mourningTicksRemaining > 0) {
                 mourningTicksRemaining = Math.max(0, mourningTicksRemaining - 24000);
@@ -277,7 +348,6 @@ public class RelationshipComponent {
             }
         }
 
-        // Affection decay if inactive for N days (Sec. 3)
         if (state == RelationshipState.COURTING || state == RelationshipState.MARRIED) {
             if (currentDay - lastInteractionDay >= cfg.affection.inactivityDaysBeforeDecay) {
                 affection = Math.max(0, affection - cfg.affection.decayPerDayIfInactive);
@@ -287,12 +357,11 @@ public class RelationshipComponent {
             }
         }
 
-        // Auto-divorce check if married & affection < lowAffectionThreshold for N days (Sec. 7.1)
         if (state == RelationshipState.MARRIED && affection < cfg.divorce.lowAffectionThreshold) {
             daysLowAffection++;
             if (daysLowAffection >= cfg.divorce.daysBeforeAutoDivorce && spouseUuid != null) {
-                var spouseEntity = world.getEntity(spouseUuid);
-                if (spouseEntity instanceof VillagerEntity spouse) {
+                var spouseEntity = level.getEntity(spouseUuid);
+                if (spouseEntity instanceof Villager spouse) {
                     divorce(self, spouse, currentDay, "Low affection");
                 }
             }
@@ -300,8 +369,7 @@ public class RelationshipComponent {
             daysLowAffection = 0;
         }
 
-        // Idle profession penalty (Sec. 13.1)
-        if (self.getVillagerData().getProfession().id().equals("minecraft:none")) {
+        if (self.getVillagerData().profession().is(VillagerProfession.NONE)) {
             daysIdle++;
             if (daysIdle >= 3) {
                 adjustStanding(-cfg.standing.idleDailyPenalty, "Unassigned profession", currentDay);
@@ -313,7 +381,7 @@ public class RelationshipComponent {
         syncToTracker(self);
     }
 
-    public void tickMourning(VillagerEntity self) {
+    public void tickMourning(Villager self) {
         totalTicksAlive++;
         if (state == RelationshipState.WIDOWED && mourningTicksRemaining > 0) {
             mourningTicksRemaining--;
@@ -349,126 +417,74 @@ public class RelationshipComponent {
         return Math.max(0.25f, mult);
     }
 
-    public static boolean areAdultsAndNotRelated(VillagerEntity a, VillagerEntity b) {
-        if (a.isBaby() || b.isBaby() || a.getUuid().equals(b.getUuid())) {
+    public static boolean areAdultsAndNotRelated(Villager a, Villager b) {
+        if (a.isBaby() || b.isBaby() || a.getUUID().equals(b.getUUID())) {
             return false;
         }
-        // Soft-dependency hook into villagergender family tree when loaded
         if (VillagerRelations.HAS_VILLAGER_GENDER) {
             return !isFlaggedRelativeInGenderMod(a, b);
         }
         return true;
     }
 
-    private static boolean isFlaggedRelativeInGenderMod(VillagerEntity a, VillagerEntity b) {
-        // Placeholder reflection bridge matching villagergender-fabric-26_2 family-tree NBT keys
+    private static boolean isFlaggedRelativeInGenderMod(Villager a, Villager b) {
         return false;
     }
 
-    // --- NBT Persistence (Sec. 2) ---
+    // --- Codec Serialization (Sec. 2) ---
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        nbt.putInt("state", state.getOrdinalId());
-        nbt.putInt("affection", affection);
-        if (spouseUuid != null) nbt.putUuid("spouseUuid", spouseUuid);
-        if (courtingUuid != null) nbt.putUuid("courtingUuid", courtingUuid);
-
-        NbtList gifts = new NbtList();
-        for (GiftEntry entry : giftLog) {
-            NbtCompound g = new NbtCompound();
-            g.putUuid("giver", entry.giver());
-            g.putString("giverName", entry.giverName());
-            g.putString("item", entry.itemId());
-            g.putLong("day", entry.day());
-            gifts.add(g);
-        }
-        nbt.put("giftLog", gifts);
-
-        NbtList pairList = new NbtList();
-        for (Map.Entry<UUID, Integer> e : pairAffection.entrySet()) {
-            NbtCompound p = new NbtCompound();
-            p.putUuid("uuid", e.getKey());
-            p.putInt("value", e.getValue());
-            pairList.add(p);
-        }
-        nbt.put("pairAffection", pairList);
-
-        nbt.putLong("marriageDay", marriageDay);
-        nbt.putInt("anniversaryCount", anniversaryCount);
-        nbt.putInt("standingScore", standingScore);
-
-        NbtList history = new NbtList();
-        for (StandingEntry entry : standingHistory) {
-            NbtCompound h = new NbtCompound();
-            h.putInt("delta", entry.delta());
-            h.putString("reason", entry.reason());
-            h.putLong("day", entry.day());
-            history.add(h);
-        }
-        nbt.put("standingHistory", history);
-
-        nbt.putLong("widowedSince", widowedSince);
-        nbt.putInt("mourningTicksRemaining", mourningTicksRemaining);
-        nbt.putBoolean("isElder", isElder);
-        nbt.putBoolean("isMayor", isMayor);
-        nbt.putLong("lastInteractionDay", lastInteractionDay);
-        nbt.putLong("lastWorkRewardDay", lastWorkRewardDay);
-        nbt.putInt("daysIdle", daysIdle);
-        nbt.putInt("daysLowAffection", daysLowAffection);
-        nbt.putLong("totalTicksAlive", totalTicksAlive);
-        return nbt;
+    public SerializedData toData() {
+        List<PairAffectionEntry> pairs = pairAffection.entrySet().stream()
+                .map(e -> new PairAffectionEntry(e.getKey(), e.getValue()))
+                .toList();
+        return new SerializedData(
+                state.getOrdinalId(),
+                affection,
+                Optional.ofNullable(spouseUuid),
+                Optional.ofNullable(courtingUuid),
+                List.copyOf(giftLog),
+                pairs,
+                marriageDay,
+                anniversaryCount,
+                standingScore,
+                List.copyOf(standingHistory),
+                widowedSince,
+                new Counters(mourningTicksRemaining, isElder, isMayor,
+                        lastInteractionDay, lastWorkRewardDay, daysIdle, daysLowAffection, totalTicksAlive)
+        );
     }
 
-    public void fromNbt(NbtCompound nbt) {
-        this.state = RelationshipState.fromOrdinal(nbt.getInt("state"));
-        this.affection = nbt.getInt("affection");
-        this.spouseUuid = nbt.containsUuid("spouseUuid") ? nbt.getUuid("spouseUuid") : null;
-        this.courtingUuid = nbt.containsUuid("courtingUuid") ? nbt.getUuid("courtingUuid") : null;
+    public void fromData(SerializedData data) {
+        this.state = RelationshipState.fromOrdinal(data.state());
+        this.affection = data.affection();
+        this.spouseUuid = data.spouseUuid().orElse(null);
+        this.courtingUuid = data.courtingUuid().orElse(null);
 
         this.giftLog.clear();
-        NbtList gifts = nbt.getList("giftLog", NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < gifts.size(); i++) {
-            NbtCompound g = gifts.getCompound(i);
-            this.giftLog.addLast(new GiftEntry(
-                    g.getUuid("giver"),
-                    g.getString("giverName"),
-                    g.getString("item"),
-                    g.getLong("day")
-            ));
-        }
+        this.giftLog.addAll(data.giftLog());
 
         this.pairAffection.clear();
-        NbtList pairs = nbt.getList("pairAffection", NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < pairs.size(); i++) {
-            NbtCompound p = pairs.getCompound(i);
-            this.pairAffection.put(p.getUuid("uuid"), p.getInt("value"));
+        for (PairAffectionEntry p : data.pairAffection()) {
+            this.pairAffection.put(p.uuid(), p.value());
         }
 
-        this.marriageDay = nbt.getLong("marriageDay");
-        this.anniversaryCount = nbt.getInt("anniversaryCount");
-        this.standingScore = nbt.getInt("standingScore");
+        this.marriageDay = data.marriageDay();
+        this.anniversaryCount = data.anniversaryCount();
+        this.standingScore = data.standingScore();
 
         this.standingHistory.clear();
-        NbtList history = nbt.getList("standingHistory", NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < history.size(); i++) {
-            NbtCompound h = history.getCompound(i);
-            this.standingHistory.addLast(new StandingEntry(
-                    h.getInt("delta"),
-                    h.getString("reason"),
-                    h.getLong("day")
-            ));
-        }
+        this.standingHistory.addAll(data.standingHistory());
 
-        this.widowedSince = nbt.getLong("widowedSince");
-        this.mourningTicksRemaining = nbt.getInt("mourningTicksRemaining");
-        this.isElder = nbt.getBoolean("isElder");
-        this.isMayor = nbt.getBoolean("isMayor");
-        this.lastInteractionDay = nbt.getLong("lastInteractionDay");
-        this.lastWorkRewardDay = nbt.getLong("lastWorkRewardDay");
-        this.daysIdle = nbt.getInt("daysIdle");
-        this.daysLowAffection = nbt.getInt("daysLowAffection");
-        this.totalTicksAlive = nbt.getLong("totalTicksAlive");
+        this.widowedSince = data.widowedSince();
+        Counters c = data.counters();
+        this.mourningTicksRemaining = c.mourningTicksRemaining();
+        this.isElder = c.isElder();
+        this.isMayor = c.isMayor();
+        this.lastInteractionDay = c.lastInteractionDay();
+        this.lastWorkRewardDay = c.lastWorkRewardDay();
+        this.daysIdle = c.daysIdle();
+        this.daysLowAffection = c.daysLowAffection();
+        this.totalTicksAlive = c.totalTicksAlive();
     }
 
     // --- Getters & Helpers ---

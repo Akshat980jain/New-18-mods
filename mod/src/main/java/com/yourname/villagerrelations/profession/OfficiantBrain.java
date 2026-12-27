@@ -3,15 +3,16 @@ package com.yourname.villagerrelations.profession;
 import com.yourname.villagerrelations.config.VRConfig;
 import com.yourname.villagerrelations.data.RelationshipComponent;
 import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.entity.ai.brain.task.MultiTickTask;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.ai.behavior.Behavior;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
 
@@ -34,7 +35,7 @@ public class OfficiantBrain {
         return !CEREMONY_QUEUE.isEmpty();
     }
 
-    public static class CeremonyTask extends MultiTickTask<VillagerEntity> {
+    public static class CeremonyTask extends Behavior<Villager> {
         private QueuedCeremony active;
         private int timer = 0;
 
@@ -43,61 +44,61 @@ public class OfficiantBrain {
         }
 
         @Override
-        protected boolean shouldRun(ServerWorld world, VillagerEntity officiant) {
+        protected boolean checkExtraStartConditions(ServerLevel level, Villager officiant) {
             if (!OfficiantProfession.isOfficiant(officiant) || CEREMONY_QUEUE.isEmpty()) {
                 return false;
             }
             QueuedCeremony peek = CEREMONY_QUEUE.peek();
             if (peek == null) return false;
-            var a = world.getEntity(peek.partnerA());
-            var b = world.getEntity(peek.partnerB());
-            if (!(a instanceof VillagerEntity va) || !(b instanceof VillagerEntity vb)) {
+            var a = level.getEntity(peek.partnerA());
+            var b = level.getEntity(peek.partnerB());
+            if (!(a instanceof Villager va) || !(b instanceof Villager vb)) {
                 CEREMONY_QUEUE.poll();
                 return false;
             }
-            return va.squaredDistanceTo(peek.altarPos().toCenterPos()) <= 36.0
-                    && vb.squaredDistanceTo(peek.altarPos().toCenterPos()) <= 36.0;
+            Vec3 center = Vec3.atCenterOf(peek.altarPos());
+            return va.distanceToSqr(center) <= 36.0 && vb.distanceToSqr(center) <= 36.0;
         }
 
         @Override
-        protected void run(ServerWorld world, VillagerEntity officiant, long time) {
+        protected void start(ServerLevel level, Villager officiant, long gameTime) {
             this.active = CEREMONY_QUEUE.poll();
             this.timer = 0;
             if (active == null) return;
 
-            if (world.getEntity(active.partnerA()) instanceof VillagerEntity va
-                    && world.getEntity(active.partnerB()) instanceof VillagerEntity vb) {
-                va.getDataTracker().set(RelationshipComponent.CEREMONY_POSE, true);
-                vb.getDataTracker().set(RelationshipComponent.CEREMONY_POSE, true);
-                inviteGuests(world, active.altarPos(), va.getUuid(), vb.getUuid());
+            if (level.getEntity(active.partnerA()) instanceof Villager va
+                    && level.getEntity(active.partnerB()) instanceof Villager vb) {
+                va.getEntityData().set(RelationshipComponent.CEREMONY_POSE, true);
+                vb.getEntityData().set(RelationshipComponent.CEREMONY_POSE, true);
+                inviteGuests(level, active.altarPos(), va.getUUID(), vb.getUUID());
             }
         }
 
         @Override
-        protected void keepRunning(ServerWorld world, VillagerEntity officiant, long time) {
+        protected void tick(ServerLevel level, Villager officiant, long gameTime) {
             if (active == null) return;
             timer++;
 
             if (timer >= CEREMONY_DURATION_TICKS) {
-                if (world.getEntity(active.partnerA()) instanceof VillagerEntity va
-                        && world.getEntity(active.partnerB()) instanceof VillagerEntity vb) {
-                    long worldDay = world.getTimeOfDay() / 24000L;
-                    ServerPlayerEntity initiator = active.initiatorPlayerUuid() != null
-                            ? world.getServer().getPlayerManager().getPlayer(active.initiatorPlayerUuid())
+                if (level.getEntity(active.partnerA()) instanceof Villager va
+                        && level.getEntity(active.partnerB()) instanceof Villager vb) {
+                    long worldDay = level.getDayTime() / 24000L;
+                    ServerPlayer initiator = active.initiatorPlayerUuid() != null
+                            ? level.getServer().getPlayerList().getPlayer(active.initiatorPlayerUuid())
                             : null;
                     RelationshipComponent.marry(va, vb, worldDay, active.ringStandingBonus(), initiator);
 
-                    // Totem-style particle burst & bell chime (Sec. 4.3)
-                    world.spawnParticles(ParticleTypes.TOTEM_OF_UNDYING,
+                    level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING,
                             active.altarPos().getX() + 0.5,
                             active.altarPos().getY() + 1.5,
                             active.altarPos().getZ() + 0.5,
                             45, 0.8, 0.8, 0.8, 0.25);
-                    world.playSound(null, active.altarPos(), MRRegistries.WEDDING_BELL_CHIME,
-                            SoundCategory.NEUTRAL, 1.0f, 1.0f);
+                    level.playSound(null, active.altarPos(), MRRegistries.WEDDING_BELL_CHIME,
+                            SoundSource.NEUTRAL, 1.0f, 1.0f);
 
                     if (initiator != null) {
-                        initiator.sendMessage(Text.literal("A wedding ceremony has concluded at the Altar Stand!"), false);
+                        initiator.sendSystemMessage(
+                                Component.literal("A wedding ceremony has concluded at the Altar Stand!"));
                     }
                 }
                 active = null;
@@ -105,13 +106,13 @@ public class OfficiantBrain {
         }
 
         @Override
-        protected void finishRunning(ServerWorld world, VillagerEntity officiant, long time) {
+        protected void stop(ServerLevel level, Villager officiant, long gameTime) {
             if (active != null) {
-                if (world.getEntity(active.partnerA()) instanceof VillagerEntity va) {
-                    va.getDataTracker().set(RelationshipComponent.CEREMONY_POSE, false);
+                if (level.getEntity(active.partnerA()) instanceof Villager va) {
+                    va.getEntityData().set(RelationshipComponent.CEREMONY_POSE, false);
                 }
-                if (world.getEntity(active.partnerB()) instanceof VillagerEntity vb) {
-                    vb.getDataTracker().set(RelationshipComponent.CEREMONY_POSE, false);
+                if (level.getEntity(active.partnerB()) instanceof Villager vb) {
+                    vb.getEntityData().set(RelationshipComponent.CEREMONY_POSE, false);
                 }
             }
             active = null;
@@ -119,21 +120,22 @@ public class OfficiantBrain {
         }
 
         @Override
-        protected boolean shouldKeepRunning(ServerWorld world, VillagerEntity officiant, long time) {
+        protected boolean canStillUse(ServerLevel level, Villager officiant, long gameTime) {
             return active != null && timer < CEREMONY_DURATION_TICKS;
         }
 
-        private void inviteGuests(ServerWorld world, BlockPos altarPos, UUID a, UUID b) {
+        private void inviteGuests(ServerLevel level, BlockPos altarPos, UUID a, UUID b) {
             int minGuestStanding = VRConfig.get().standing.minStandingForWeddingGuest;
-            List<VillagerEntity> guests = world.getEntitiesByClass(
-                    VillagerEntity.class,
-                    new Box(altarPos).expand(48.0),
-                    v -> !v.getUuid().equals(a) && !v.getUuid().equals(b)
+            List<Villager> guests = level.getEntitiesOfClass(
+                    Villager.class,
+                    new AABB(altarPos).inflate(48.0),
+                    v -> !v.getUUID().equals(a) && !v.getUUID().equals(b)
                             && RelationshipComponent.get(v).getStandingScore() >= minGuestStanding
             );
             guests.stream()
                     .limit(GUEST_SEATING_CAPACITY)
-                    .forEach(g -> g.getNavigation().startMovingTo(altarPos.getX(), altarPos.getY(), altarPos.getZ(), 0.55));
+                    .forEach(g -> g.getNavigation().moveTo(
+                            altarPos.getX(), altarPos.getY(), altarPos.getZ(), 0.55));
         }
     }
 }

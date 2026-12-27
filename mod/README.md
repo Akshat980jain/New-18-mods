@@ -9,7 +9,7 @@ You do **not** need Java, Gradle, or a local build environment to produce the `.
 1. Create a new GitHub repository.
 2. Upload the contents of this project (including `.github/workflows/build.yml`).
 3. Open the **Actions** tab on GitHub. The `Build Mod Jar` workflow automatically runs:
-   - **Job 1 (`test`)**: Installs Java 21 (Temurin) + Gradle 8.12 and executes `gradle test runGametest`.
+   - **Job 1 (`test`)**: Installs Java 25 (Temurin) + Gradle 9.9.4 and executes `gradle test runGametest`.
    - **Job 2 (`build`)**: Runs `gradle build` and uploads `villagerrelations-jar` as a downloadable artifact.
 4. To publish a versioned **GitHub Release**, push a tag such as `v1.0.0`:
    ```bash

@@ -1,20 +1,20 @@
 package com.yourname.villagerrelations.screen;
 
 import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
 
 /**
- * Server-authoritative Gift Exchange & Affection panel handler (Sec. 6.2).
+ * Server-authoritative Gift Exchange & Affection panel menu (Sec. 6.2).
  */
-public class GiftExchangeScreenHandler extends ScreenHandler {
+public class GiftExchangeScreenHandler extends AbstractContainerMenu {
     private final BlockPos targetPos;
 
-    public GiftExchangeScreenHandler(int syncId, PlayerInventory inv, BlockPos targetPos) {
-        super(MRRegistries.GIFT_EXCHANGE_SCREEN_HANDLER, syncId);
+    public GiftExchangeScreenHandler(int containerId, Inventory inv, BlockPos targetPos) {
+        super(MRRegistries.GIFT_EXCHANGE_SCREEN_HANDLER, containerId);
         this.targetPos = targetPos;
     }
 
@@ -23,12 +23,12 @@ public class GiftExchangeScreenHandler extends ScreenHandler {
     }
 
     @Override
-    public ItemStack quickMove(PlayerEntity player, int slot) {
+    public ItemStack quickMoveStack(Player player, int index) {
         return ItemStack.EMPTY;
     }
 
     @Override
-    public boolean canUse(PlayerEntity player) {
+    public boolean stillValid(Player player) {
         return true;
     }
 }

@@ -1,15 +1,18 @@
 package com.yourname.villagerrelations.data;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.yourname.villagerrelations.VillagerRelations;
 import com.yourname.villagerrelations.config.VRConfig;
 import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.PersistentState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.*;
 
@@ -17,7 +20,7 @@ import java.util.*;
  * Village-wide reputation ledger, resident directory cache, Elder tracker,
  * and deterministic Mayor Election controller (Sec. 2, Sec. 11, Sec. 12).
  */
-public class StandingLedger extends PersistentState {
+public class StandingLedger extends SavedData {
     public record RegistryEntry(
             UUID uuid,
             String name,
@@ -29,6 +32,17 @@ public class StandingLedger extends PersistentState {
             boolean isMayor
     ) {}
 
+    public static final Codec<StandingLedger> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+            Codec.STRING.optionalFieldOf("villageId", "default").forGetter(l -> l.villageId),
+            UUIDUtil.CODEC.optionalFieldOf("mayorUuid").forGetter(l -> Optional.ofNullable(l.mayorUuid)),
+            UUIDUtil.CODEC.optionalFieldOf("elderUuid").forGetter(l -> Optional.ofNullable(l.elderUuid)),
+            Codec.INT.optionalFieldOf("electionCooldown", 0).forGetter(l -> l.electionCooldown),
+            Codec.INT.optionalFieldOf("votingTicksRemaining", 0).forGetter(l -> l.votingTicksRemaining),
+            Codec.INT.optionalFieldOf("decreeCooldown", 0).forGetter(l -> l.decreeCooldown),
+            Codec.STRING.optionalFieldOf("activeDecree", "").forGetter(l -> l.activeDecree),
+            UUIDUtil.CODEC.listOf().optionalFieldOf("residents", List.of()).forGetter(l -> List.copyOf(l.residents))
+    ).apply(inst, StandingLedger::fromCodec));
+
     private String villageId = "default";
     private final List<UUID> residents = new ArrayList<>();
     private UUID mayorUuid = null;
@@ -39,30 +53,55 @@ public class StandingLedger extends PersistentState {
     private String activeDecree = "";
     private final List<RegistryEntry> registryEntries = new ArrayList<>();
 
-    public static StandingLedger forVillage(ServerWorld world, BlockPos bellPos) {
+    private static StandingLedger fromCodec(
+            String villageId,
+            Optional<UUID> mayorUuid,
+            Optional<UUID> elderUuid,
+            int electionCooldown,
+            int votingTicksRemaining,
+            int decreeCooldown,
+            String activeDecree,
+            List<UUID> residents
+    ) {
+        StandingLedger ledger = new StandingLedger();
+        ledger.villageId = villageId;
+        ledger.mayorUuid = mayorUuid.orElse(null);
+        ledger.elderUuid = elderUuid.orElse(null);
+        ledger.electionCooldown = electionCooldown;
+        ledger.votingTicksRemaining = votingTicksRemaining;
+        ledger.decreeCooldown = decreeCooldown;
+        ledger.activeDecree = activeDecree;
+        ledger.residents.addAll(residents);
+        return ledger;
+    }
+
+    public static StandingLedger forVillage(ServerLevel level, BlockPos bellPos) {
         String id = "village_" + (bellPos.getX() >> 6) + "_" + (bellPos.getZ() >> 6);
-        StandingLedger ledger = world.getPersistentStateManager().getOrCreate(
-                new Type<>(StandingLedger::new, (nbt, lookup) -> StandingLedger.fromNbt(nbt), null),
-                "villagerrelations_" + id
+        SavedDataType<StandingLedger> type = new SavedDataType<>(
+                Identifier.fromNamespaceAndPath(VillagerRelations.MOD_ID, id),
+                StandingLedger::new,
+                CODEC,
+                null
         );
+        StandingLedger ledger = level.getDataStorage().computeIfAbsent(type);
         ledger.villageId = id;
         return ledger;
     }
 
-    public void rebuildEntries(List<VillagerEntity> nearbyVillagers) {
+    public void rebuildEntries(List<Villager> nearbyVillagers) {
         residents.clear();
         registryEntries.clear();
 
-        VillagerEntity oldestEligible = null;
+        Villager oldestEligible = null;
         int elderMin = VRConfig.get().standing.minStandingForElder;
 
-        for (VillagerEntity v : nearbyVillagers) {
+        for (Villager v : nearbyVillagers) {
             RelationshipComponent rc = RelationshipComponent.get(v);
-            residents.add(v.getUuid());
+            residents.add(v.getUUID());
 
             boolean wasElder = rc.isElder();
             rc.setElder(false);
-            rc.setMayor(v.getUuid().equals(mayorUuid));
+            rc.setMayor(v.getUUID().equals(mayorUuid));
 
             if (!v.isBaby() && rc.getStandingScore() >= elderMin) {
                 if (oldestEligible == null || rc.getTotalTicksAlive() > RelationshipComponent.get(oldestEligible).getTotalTicksAlive()) {
@@ -74,33 +113,36 @@ public class StandingLedger extends PersistentState {
             }
         }
 
-        elderUuid = oldestEligible != null ? oldestEligible.getUuid() : null;
+        elderUuid = oldestEligible != null ? oldestEligible.getUUID() : null;
         if (oldestEligible != null) {
             RelationshipComponent rc = RelationshipComponent.get(oldestEligible);
             rc.setElder(true);
             rc.syncToTracker(oldestEligible);
         }
 
-        for (VillagerEntity v : nearbyVillagers) {
+        for (Villager v : nearbyVillagers) {
             RelationshipComponent rc = RelationshipComponent.get(v);
             String name = v.hasCustomName() && v.getCustomName() != null
                     ? v.getCustomName().getString()
-                    : "Villager " + v.getUuidAsString().substring(0, 4);
+                    : "Villager " + v.getStringUUID().substring(0, 4);
+            String profId = v.getVillagerData().profession().unwrapKey()
+                    .map(k -> k.identifier().toString())
+                    .orElse("minecraft:none");
             registryEntries.add(new RegistryEntry(
-                    v.getUuid(),
+                    v.getUUID(),
                     name,
                     (int) (rc.getTotalTicksAlive() / 24000L),
-                    v.getVillagerData().getProfession().id(),
+                    profId,
                     rc.getState(),
                     rc.getStandingScore(),
-                    v.getUuid().equals(elderUuid),
-                    v.getUuid().equals(mayorUuid)
+                    v.getUUID().equals(elderUuid),
+                    v.getUUID().equals(mayorUuid)
             ));
         }
-        markDirty();
+        setDirty();
     }
 
-    public boolean startElection(List<VillagerEntity> nearbyVillagers) {
+    public boolean startElection(List<Villager> nearbyVillagers) {
         if (electionCooldown > 0 || votingTicksRemaining > 0) {
             return false;
         }
@@ -111,40 +153,36 @@ public class StandingLedger extends PersistentState {
             return false;
         }
         votingTicksRemaining = VRConfig.get().elections.votingWindowTicks;
-        markDirty();
+        setDirty();
         return true;
     }
 
-    /**
-     * Deterministic election resolution: highest standing among eligible candidates,
-     * tie-broken lexicographically by UUID (Sec. 12.2 & Sec. 21.1).
-     */
-    public Optional<UUID> resolveElection(List<VillagerEntity> nearbyVillagers, ServerPlayerEntity initiator) {
+    public Optional<UUID> resolveElection(List<Villager> nearbyVillagers, ServerPlayer initiator) {
         int minStanding = VRConfig.get().elections.minStandingToRun;
-        List<VillagerEntity> candidates = nearbyVillagers.stream()
+        List<Villager> candidates = nearbyVillagers.stream()
                 .filter(v -> !v.isBaby() && RelationshipComponent.get(v).getStandingScore() >= minStanding)
                 .sorted(Comparator
-                        .comparingInt((VillagerEntity v) -> RelationshipComponent.get(v).getStandingScore()).reversed()
-                        .thenComparing(v -> v.getUuid().toString()))
+                        .comparingInt((Villager v) -> RelationshipComponent.get(v).getStandingScore()).reversed()
+                        .thenComparing(v -> v.getUUID().toString()))
                 .toList();
 
         if (candidates.isEmpty()) {
             return Optional.empty();
         }
-        UUID winner = candidates.getFirst().getUuid();
+        UUID winner = candidates.getFirst().getUUID();
         this.mayorUuid = winner;
         this.votingTicksRemaining = 0;
         this.electionCooldown = VRConfig.get().elections.mayorDecreeCooldownTicks;
 
-        for (VillagerEntity v : nearbyVillagers) {
+        for (Villager v : nearbyVillagers) {
             RelationshipComponent rc = RelationshipComponent.get(v);
-            rc.setMayor(v.getUuid().equals(winner));
+            rc.setMayor(v.getUUID().equals(winner));
             rc.syncToTracker(v);
         }
         if (initiator != null) {
             MRRegistries.MAYOR_ELECTED_CRITERION.trigger(initiator);
         }
-        markDirty();
+        setDirty();
         return Optional.of(winner);
     }
 
@@ -154,45 +192,8 @@ public class StandingLedger extends PersistentState {
         }
         this.activeDecree = decreeName;
         this.decreeCooldown = VRConfig.get().elections.mayorDecreeCooldownTicks;
-        markDirty();
+        setDirty();
         return true;
-    }
-
-    @Override
-    public NbtCompound writeNbt(NbtCompound nbt, net.minecraft.registry.RegistryWrapper.WrapperLookup registryLookup) {
-        nbt.putString("villageId", villageId);
-        if (mayorUuid != null) nbt.putUuid("mayorUuid", mayorUuid);
-        if (elderUuid != null) nbt.putUuid("elderUuid", elderUuid);
-        nbt.putInt("electionCooldown", electionCooldown);
-        nbt.putInt("votingTicksRemaining", votingTicksRemaining);
-        nbt.putInt("decreeCooldown", decreeCooldown);
-        nbt.putString("activeDecree", activeDecree);
-
-        NbtList resList = new NbtList();
-        for (UUID u : residents) {
-            NbtCompound c = new NbtCompound();
-            c.putUuid("uuid", u);
-            resList.add(c);
-        }
-        nbt.put("residents", resList);
-        return nbt;
-    }
-
-    public static StandingLedger fromNbt(NbtCompound nbt) {
-        StandingLedger ledger = new StandingLedger();
-        ledger.villageId = nbt.getString("villageId");
-        ledger.mayorUuid = nbt.containsUuid("mayorUuid") ? nbt.getUuid("mayorUuid") : null;
-        ledger.elderUuid = nbt.containsUuid("elderUuid") ? nbt.getUuid("elderUuid") : null;
-        ledger.electionCooldown = nbt.getInt("electionCooldown");
-        ledger.votingTicksRemaining = nbt.getInt("votingTicksRemaining");
-        ledger.decreeCooldown = nbt.getInt("decreeCooldown");
-        ledger.activeDecree = nbt.getString("activeDecree");
-
-        NbtList resList = nbt.getList("residents", NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < resList.size(); i++) {
-            ledger.residents.add(resList.getCompound(i).getUuid("uuid"));
-        }
-        return ledger;
     }
 
     public String getVillageId() { return villageId; }

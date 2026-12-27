@@ -3,33 +3,42 @@ package com.yourname.villagerrelations.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.yourname.villagerrelations.VillagerRelations;
 import com.yourname.villagerrelations.config.VRConfig;
 import com.yourname.villagerrelations.data.RelationshipComponent;
 import com.yourname.villagerrelations.data.StandingLedger;
-import net.minecraft.command.argument.EntityArgumentType;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Box;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 import java.util.UUID;
 
-import static net.minecraft.server.command.CommandManager.argument;
-import static net.minecraft.server.command.CommandManager.literal;
+import static net.minecraft.commands.Commands.argument;
+import static net.minecraft.commands.Commands.literal;
 
 /**
- * Full /vrelations command suite matching Specification Sec. 15.
+ * Full /vrelations command suite matching Specification Sec. 15 (MC 26.2 Mojmap).
  */
 public class VillagerRelationsCommand {
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
+    private static final Identifier ADMIN_PERMISSION =
+            Identifier.fromNamespaceAndPath(VillagerRelations.MOD_ID, "command/admin");
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(literal("vrelations")
                 .then(literal("info")
-                        .then(argument("target", EntityArgumentType.entity())
-                                .executes(ctx -> info(ctx.getSource(), EntityArgumentType.getEntity(ctx, "target")))))
+                        .then(argument("target", EntityArgument.entity())
+                                .executes(ctx -> info(ctx.getSource(), EntityArgument.getEntity(ctx, "target")))))
                 .then(literal("setaffection")
-                        .requires(src -> src.hasPermissionLevel(2))
+                        .requires(PermissionPredicates.require(ADMIN_PERMISSION, PermissionLevel.ADMINS))
                         .then(argument("uuid1", StringArgumentType.word())
                                 .then(argument("uuid2", StringArgumentType.word())
                                         .then(argument("value", IntegerArgumentType.integer(0, 100))
@@ -39,7 +48,7 @@ public class VillagerRelationsCommand {
                                                         StringArgumentType.getString(ctx, "uuid2"),
                                                         IntegerArgumentType.getInteger(ctx, "value")))))))
                 .then(literal("marry")
-                        .requires(src -> src.hasPermissionLevel(2))
+                        .requires(PermissionPredicates.require(ADMIN_PERMISSION, PermissionLevel.ADMINS))
                         .then(argument("uuid1", StringArgumentType.word())
                                 .then(argument("uuid2", StringArgumentType.word())
                                         .executes(ctx -> marry(
@@ -47,7 +56,7 @@ public class VillagerRelationsCommand {
                                                 StringArgumentType.getString(ctx, "uuid1"),
                                                 StringArgumentType.getString(ctx, "uuid2"))))))
                 .then(literal("divorce")
-                        .requires(src -> src.hasPermissionLevel(2))
+                        .requires(PermissionPredicates.require(ADMIN_PERMISSION, PermissionLevel.ADMINS))
                         .then(argument("uuid1", StringArgumentType.word())
                                 .then(argument("uuid2", StringArgumentType.word())
                                         .executes(ctx -> divorce(
@@ -55,7 +64,7 @@ public class VillagerRelationsCommand {
                                                 StringArgumentType.getString(ctx, "uuid1"),
                                                 StringArgumentType.getString(ctx, "uuid2"))))))
                 .then(literal("standing")
-                        .requires(src -> src.hasPermissionLevel(2))
+                        .requires(PermissionPredicates.require(ADMIN_PERMISSION, PermissionLevel.ADMINS))
                         .then(argument("uuid", StringArgumentType.word())
                                 .then(argument("delta", IntegerArgumentType.integer(-1000, 1000))
                                         .then(argument("reason", StringArgumentType.greedyString())
@@ -65,29 +74,29 @@ public class VillagerRelationsCommand {
                                                         IntegerArgumentType.getInteger(ctx, "delta"),
                                                         StringArgumentType.getString(ctx, "reason")))))))
                 .then(literal("election")
-                        .requires(src -> src.hasPermissionLevel(2))
+                        .requires(PermissionPredicates.require(ADMIN_PERMISSION, PermissionLevel.ADMINS))
                         .then(literal("start")
                                 .then(argument("villageId", StringArgumentType.word())
                                         .executes(ctx -> startElection(
                                                 ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "villageId"))))))
                 .then(literal("reload")
-                        .requires(src -> src.hasPermissionLevel(2))
+                        .requires(PermissionPredicates.require(ADMIN_PERMISSION, PermissionLevel.ADMINS))
                         .executes(ctx -> {
                             VRConfig.load();
-                            ctx.getSource().sendFeedback(() -> Text.literal("Reloaded villagerrelations.json"), true);
+                            ctx.getSource().sendSuccess(() -> Component.literal("Reloaded villagerrelations.json"), true);
                             return 1;
                         }))
         );
     }
 
-    private static int info(ServerCommandSource src, Entity entity) {
-        if (!(entity instanceof VillagerEntity v)) {
-            src.sendError(Text.literal("Target must be a villager."));
+    private static int info(CommandSourceStack src, Entity entity) {
+        if (!(entity instanceof Villager v)) {
+            src.sendFailure(Component.literal("Target must be a villager."));
             return 0;
         }
         RelationshipComponent rc = RelationshipComponent.get(v);
-        src.sendFeedback(() -> Text.literal(
+        src.sendSuccess(() -> Component.literal(
                 "State=" + rc.getState().getLabel()
                         + ", Affection=" + rc.getAffection()
                         + ", Spouse=" + (rc.getSpouseUuid() == null ? "none" : rc.getSpouseUuid())
@@ -98,81 +107,82 @@ public class VillagerRelationsCommand {
         return 1;
     }
 
-    private static int setAffection(ServerCommandSource src, String id1, String id2, int value) {
-        VillagerEntity a = findVillager(src, id1);
-        VillagerEntity b = findVillager(src, id2);
+    private static int setAffection(CommandSourceStack src, String id1, String id2, int value) {
+        Villager a = findVillager(src, id1);
+        Villager b = findVillager(src, id2);
         if (a == null || b == null) {
-            src.sendError(Text.literal("Could not locate both villagers."));
+            src.sendFailure(Component.literal("Could not locate both villagers."));
             return 0;
         }
         RelationshipComponent.get(a).setAffection(value);
         RelationshipComponent.get(b).setAffection(value);
         RelationshipComponent.get(a).syncToTracker(a);
         RelationshipComponent.get(b).syncToTracker(b);
-        src.sendFeedback(() -> Text.literal("Set affection to " + value), true);
+        src.sendSuccess(() -> Component.literal("Set affection to " + value), true);
         return 1;
     }
 
-    private static int marry(ServerCommandSource src, String id1, String id2) {
-        VillagerEntity a = findVillager(src, id1);
-        VillagerEntity b = findVillager(src, id2);
+    private static int marry(CommandSourceStack src, String id1, String id2) {
+        Villager a = findVillager(src, id1);
+        Villager b = findVillager(src, id2);
         if (a == null || b == null) {
-            src.sendError(Text.literal("Could not locate both villagers."));
+            src.sendFailure(Component.literal("Could not locate both villagers."));
             return 0;
         }
-        long day = src.getWorld().getTimeOfDay() / 24000L;
+        long day = src.getLevel().getDayTime() / 24000L;
         RelationshipComponent.marry(a, b, day, 0, src.getPlayer());
-        src.sendFeedback(() -> Text.literal("Villagers are now married."), true);
+        src.sendSuccess(() -> Component.literal("Villagers are now married."), true);
         return 1;
     }
 
-    private static int divorce(ServerCommandSource src, String id1, String id2) {
-        VillagerEntity a = findVillager(src, id1);
-        VillagerEntity b = findVillager(src, id2);
+    private static int divorce(CommandSourceStack src, String id1, String id2) {
+        Villager a = findVillager(src, id1);
+        Villager b = findVillager(src, id2);
         if (a == null || b == null) {
-            src.sendError(Text.literal("Could not locate both villagers."));
+            src.sendFailure(Component.literal("Could not locate both villagers."));
             return 0;
         }
-        long day = src.getWorld().getTimeOfDay() / 24000L;
+        long day = src.getLevel().getDayTime() / 24000L;
         RelationshipComponent.divorce(a, b, day, "Command");
-        src.sendFeedback(() -> Text.literal("Villagers divorced. Parent/child links preserved."), true);
+        src.sendSuccess(() -> Component.literal("Villagers divorced. Parent/child links preserved."), true);
         return 1;
     }
 
-    private static int adjustStanding(ServerCommandSource src, String id, int delta, String reason) {
-        VillagerEntity v = findVillager(src, id);
+    private static int adjustStanding(CommandSourceStack src, String id, int delta, String reason) {
+        Villager v = findVillager(src, id);
         if (v == null) {
-            src.sendError(Text.literal("Could not locate villager."));
+            src.sendFailure(Component.literal("Could not locate villager."));
             return 0;
         }
-        long day = src.getWorld().getTimeOfDay() / 24000L;
+        long day = src.getLevel().getDayTime() / 24000L;
         RelationshipComponent.get(v).adjustStanding(delta, reason, day);
         RelationshipComponent.get(v).syncToTracker(v);
-        src.sendFeedback(() -> Text.literal("Adjusted standing by " + delta + " (" + reason + ")"), true);
+        src.sendSuccess(() -> Component.literal("Adjusted standing by " + delta + " (" + reason + ")"), true);
         return 1;
     }
 
-    private static int startElection(ServerCommandSource src, String villageId) {
-        List<VillagerEntity> villagers = src.getWorld().getEntitiesByClass(
-                VillagerEntity.class,
-                Box.of(src.getPosition(), 96, 32, 96),
+    private static int startElection(CommandSourceStack src, String villageId) {
+        ServerLevel level = src.getLevel();
+        List<Villager> villagers = level.getEntitiesOfClass(
+                Villager.class,
+                AABB.ofSize(src.getPosition(), 96, 32, 96),
                 v -> true
         );
-        StandingLedger ledger = StandingLedger.forVillage(src.getWorld(), net.minecraft.util.math.BlockPos.ofFloored(src.getPosition()));
+        StandingLedger ledger = StandingLedger.forVillage(level, BlockPos.containing(src.getPosition()));
         boolean started = ledger.startElection(villagers);
         if (started) {
-            src.sendFeedback(() -> Text.literal("Election started for " + villageId), true);
+            src.sendSuccess(() -> Component.literal("Election started for " + villageId), true);
             return 1;
         }
-        src.sendError(Text.literal("Cannot start election (cooldown active or no eligible candidates)."));
+        src.sendFailure(Component.literal("Cannot start election (cooldown active or no eligible candidates)."));
         return 0;
     }
 
-    private static VillagerEntity findVillager(ServerCommandSource src, String rawUuid) {
+    private static Villager findVillager(CommandSourceStack src, String rawUuid) {
         try {
             UUID uuid = UUID.fromString(rawUuid);
-            Entity e = src.getWorld().getEntity(uuid);
-            return e instanceof VillagerEntity v ? v : null;
+            Entity e = src.getLevel().getEntity(uuid);
+            return e instanceof Villager v ? v : null;
         } catch (IllegalArgumentException ex) {
             return null;
         }

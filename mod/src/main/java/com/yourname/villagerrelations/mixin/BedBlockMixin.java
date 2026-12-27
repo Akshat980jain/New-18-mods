@@ -2,28 +2,26 @@ package com.yourname.villagerrelations.mixin;
 
 import com.yourname.villagerrelations.block.DoubleBedBlock;
 import com.yourname.villagerrelations.data.RelationshipComponent;
-import net.minecraft.block.BedBlock;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BedBlock;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Sets BED_DOUBLE_OCCUPANT TrackedData when a married villager rests on a DoubleBedBlock (Sec. 8.3 & Sec. 17).
+ * Sets BED_DOUBLE_OCCUPANT SynchedEntityData when a married villager rests on a DoubleBedBlock (Sec. 8.3 & Sec. 17).
  */
 @Mixin(BedBlock.class)
 public abstract class BedBlockMixin {
-    @Inject(method = "onLandedUpon", at = @At("HEAD"))
-    private void vr$checkDoubleBedPresence(World world, BlockState state, BlockPos pos,
-                                           LivingEntity entity, float fallDistance, CallbackInfo ci) {
-        if (!world.isClient && state.getBlock() instanceof DoubleBedBlock && entity instanceof VillagerEntity villager) {
+    @Inject(method = "updateEntityMovementAfterFallOn", at = @At("HEAD"), require = 0)
+    private void vr$checkDoubleBedPresence(BlockGetter level, Entity entity, CallbackInfo ci) {
+        if (!entity.level().isClientSide() && entity instanceof Villager villager
+                && entity.level().getBlockState(entity.blockPosition()).getBlock() instanceof DoubleBedBlock) {
             boolean hasSpouse = RelationshipComponent.get(villager).getSpouseUuid() != null;
-            villager.getDataTracker().set(RelationshipComponent.BED_DOUBLE_OCCUPANT, hasSpouse);
+            villager.getEntityData().set(RelationshipComponent.BED_DOUBLE_OCCUPANT, hasSpouse);
         }
     }
 }

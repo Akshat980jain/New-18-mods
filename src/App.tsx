@@ -213,7 +213,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-[#262638] bg-[#14141F] px-6 py-4 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
-        <span>villagerrelations-fabric-26_2 · Target: Minecraft 26.2 · Fabric Loader 0.20.1 · Java 21</span>
+        <span>villagerrelations-fabric-26_2 · Target: Minecraft 26.2 · Fabric Loader 0.20.1 · Java 25</span>
         <button
           type="button"
           onClick={() => setActiveTab('config')}

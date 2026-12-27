@@ -1,11 +1,12 @@
 package com.yourname.villagerrelations.block;
 
 import com.yourname.villagerrelations.registry.MRRegistries;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 import java.util.UUID;
 
@@ -27,13 +28,13 @@ public class CradleBlockEntity extends BlockEntity {
         this.motherUuid = mother;
         this.fatherUuid = father;
         this.occupantAgeTicks = 0;
-        markDirty();
+        setChanged();
     }
 
     public void clearBaby() {
         this.babyUuid = null;
         this.occupantAgeTicks = 0;
-        markDirty();
+        setChanged();
     }
 
     public boolean isEmpty() {
@@ -41,20 +42,20 @@ public class CradleBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
-        super.writeNbt(nbt, registryLookup);
-        nbt.putInt("occupantAgeTicks", occupantAgeTicks);
-        if (babyUuid != null) nbt.putUuid("babyUuid", babyUuid);
-        if (motherUuid != null) nbt.putUuid("motherUuid", motherUuid);
-        if (fatherUuid != null) nbt.putUuid("fatherUuid", fatherUuid);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putInt("occupantAgeTicks", occupantAgeTicks);
+        if (babyUuid != null) output.store("babyUuid", UUIDUtil.CODEC, babyUuid);
+        if (motherUuid != null) output.store("motherUuid", UUIDUtil.CODEC, motherUuid);
+        if (fatherUuid != null) output.store("fatherUuid", UUIDUtil.CODEC, fatherUuid);
     }
 
     @Override
-    protected void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
-        super.readNbt(nbt, registryLookup);
-        occupantAgeTicks = nbt.getInt("occupantAgeTicks");
-        babyUuid = nbt.containsUuid("babyUuid") ? nbt.getUuid("babyUuid") : null;
-        motherUuid = nbt.containsUuid("motherUuid") ? nbt.getUuid("motherUuid") : null;
-        fatherUuid = nbt.containsUuid("fatherUuid") ? nbt.getUuid("fatherUuid") : null;
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        occupantAgeTicks = input.getIntOr("occupantAgeTicks", 0);
+        babyUuid = input.read("babyUuid", UUIDUtil.CODEC).orElse(null);
+        motherUuid = input.read("motherUuid", UUIDUtil.CODEC).orElse(null);
+        fatherUuid = input.read("fatherUuid", UUIDUtil.CODEC).orElse(null);
     }
 }
