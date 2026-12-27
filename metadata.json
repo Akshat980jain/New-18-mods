@@ -1,0 +1,6 @@
+{
+  "name": "Villager Relations — Fabric Mod Studio",
+  "description": "Direct source generator, interactive browser preview, and GitHub Actions CI/CD packager for the Villager Relations Minecraft 26.2 Fabric mod.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
